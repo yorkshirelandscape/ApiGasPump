@@ -1,5 +1,5 @@
-import { exportSecret, importSecret } from './api/auth/secretSharing.js';
 import { getDemoJobs } from '../demo/jobs.js';
+import { exportSecret, importSecret } from './api/auth/secretSharing.js';
 import { ApiService } from './api_service.js';
 
 // Demo/testbed only: this menu and the job list it runs against are
@@ -17,7 +17,7 @@ function showCopyableText(title, text) {
   const escaped = text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   const html = HtmlService.createHtmlOutput(
     '<p>Copy this and send it to your teammate. Share the passphrase separately (e.g. said aloud) - never alongside this blob.</p>' +
-      `<textarea readonly rows="4" style="width:100%" onclick="this.select()">${escaped}</textarea>`,
+      `<textarea readonly rows="4" style="width:100%" onclick="this.select()">${escaped}</textarea>`
   )
     .setWidth(400)
     .setHeight(220);
@@ -35,7 +35,7 @@ function shareSecretDemo() {
   const passphraseResponse = ui.prompt(
     'Share secret',
     "Choose a passphrase. Tell your teammate what it is separately (e.g. out loud) - don't send it alongside the exported blob.",
-    ui.ButtonSet.OK_CANCEL,
+    ui.ButtonSet.OK_CANCEL
   );
   if (passphraseResponse.getSelectedButton() !== ui.Button.OK || !passphraseResponse.getResponseText()) {
     return;
@@ -56,7 +56,7 @@ function importSecretDemo() {
   const passphraseResponse = ui.prompt(
     'Import secret',
     'Enter the passphrase your teammate gave you:',
-    ui.ButtonSet.OK_CANCEL,
+    ui.ButtonSet.OK_CANCEL
   );
   if (passphraseResponse.getSelectedButton() !== ui.Button.OK || !passphraseResponse.getResponseText()) {
     return;
@@ -81,4 +81,4 @@ function onOpen() {
     .addToUi();
 }
 
-export { onOpen, refreshApiData, shareSecretDemo, importSecretDemo };
+export { importSecretDemo, onOpen, refreshApiData, shareSecretDemo };

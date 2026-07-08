@@ -111,7 +111,7 @@ function createSpreadsheetAppStub() {
         getName: () => name,
         getRange: () => namedRanges.get(name),
         setRange: jest.fn((r) => namedRanges.set(name, r)),
-      })),
+      }))
     ),
     setNamedRange: jest.fn((name, range) => namedRanges.set(name, range)),
     getActiveCell: jest.fn(() => createRangeStub()),

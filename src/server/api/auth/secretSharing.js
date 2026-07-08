@@ -75,9 +75,12 @@ function exportSecret(value, passphrase) {
   const ciphertextBytes = xorBytes(plaintextBytes, keystream);
   const tagBytes = Utilities.computeHmacSha256Signature(ciphertextBytes, deriveMacKey(passphrase, salt));
 
-  return [FORMAT_TAG, Utilities.base64Encode(salt), Utilities.base64Encode(ciphertextBytes), Utilities.base64Encode(tagBytes)].join(
-    '.',
-  );
+  return [
+    FORMAT_TAG,
+    Utilities.base64Encode(salt),
+    Utilities.base64Encode(ciphertextBytes),
+    Utilities.base64Encode(tagBytes),
+  ].join('.');
 }
 
 /**

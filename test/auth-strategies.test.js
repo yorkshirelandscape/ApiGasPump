@@ -119,10 +119,10 @@ describe('HeaderAuth', () => {
   });
 
   it('defaults to ScriptProperties, since a header secret is typically shared', () => {
-    const auth = new HeaderAuth('header-store-test', { headerName: 'X-Api-Key', headerValue: 'shared-secret' });
+    new HeaderAuth('header-store-test', { headerName: 'X-Api-Key', headerValue: 'shared-secret' });
 
     expect(global.PropertiesService.getScriptProperties().getProperty('HeaderAuth.header-store-test.value')).toBe(
-      'shared-secret',
+      'shared-secret'
     );
     expect(global.PropertiesService.getUserProperties().getProperty('HeaderAuth.header-store-test.value')).toBeNull();
   });
@@ -135,10 +135,10 @@ describe('HeaderAuth', () => {
     });
 
     expect(global.PropertiesService.getUserProperties().getProperty('HeaderAuth.header-user-store-test.value')).toBe(
-      'my-own-secret',
+      'my-own-secret'
     );
     expect(
-      global.PropertiesService.getScriptProperties().getProperty('HeaderAuth.header-user-store-test.value'),
+      global.PropertiesService.getScriptProperties().getProperty('HeaderAuth.header-user-store-test.value')
     ).toBeNull();
     expect(auth.getValue()).toBe('my-own-secret');
   });

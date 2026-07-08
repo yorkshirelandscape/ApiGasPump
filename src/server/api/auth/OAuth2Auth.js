@@ -49,7 +49,7 @@ class OAuth2Auth {
   getHeaders() {
     if (!this.hasAccess()) {
       throw new Error(
-        `OAuth2Auth(${this.id}): not authorized yet. Complete the consent flow via getAuthorizationUrl() first.`,
+        `OAuth2Auth(${this.id}): not authorized yet. Complete the consent flow via getAuthorizationUrl() first.`
       );
     }
     return { Authorization: `Bearer ${this.service.getAccessToken()}` };

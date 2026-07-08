@@ -80,7 +80,7 @@ describe('ApiClient', () => {
       const client = new ApiClient({ id: 'test', baseEndpoint: 'https://example.com/api', auth: fakeAuth() });
       const buildRequest = jest.fn((vars) => ({ query: { cursor: vars.cursor ?? null } }));
       const paginate = jest.fn((response) =>
-        response.page === 1 ? { hasNext: true, nextVars: { cursor: 'abc' } } : null,
+        response.page === 1 ? { hasNext: true, nextVars: { cursor: 'abc' } } : null
       );
 
       const pages = client.run({ id: 'q', method: 'GET', buildRequest, paginate }, {});

@@ -71,7 +71,7 @@ class ApiService {
     const template = HtmlService.createTemplate(
       '<a href="<?= authorizationUrl ?>" target="_blank">Authorize</a>. ' +
         'Retry when the authorization is complete. ' +
-        "In case you need it, here's your callback URI: <a href='<?= callbackUri ?>'><?= callbackUri ?></a>.",
+        "In case you need it, here's your callback URI: <a href='<?= callbackUri ?>'><?= callbackUri ?></a>."
     );
     template.authorizationUrl = authorizationUrl;
     template.callbackUri = callbackUri;
@@ -104,7 +104,7 @@ class ApiService {
     const origin = ApiService.getOrigin(job.destination);
     if (!origin) {
       throw new Error(
-        `ApiService: no origin set for destination "${job.destination}". Call setOrigin("${job.destination}", range) first.`,
+        `ApiService: no origin set for destination "${job.destination}". Call setOrigin("${job.destination}", range) first.`
       );
     }
     utils.setDataRange(origin, rows, true);

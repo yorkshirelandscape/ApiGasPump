@@ -23,7 +23,8 @@ function fakeJob({
       run: jest.fn(() => pages),
     },
     queryDef: { id: `${id}-query`, method: 'GET', buildRequest: () => ({}) },
-    transform: transform ?? jest.fn((resultPages) => [['id'], ...resultPages.flatMap((p) => p.items.map((i) => [i.id]))]),
+    transform:
+      transform ?? jest.fn((resultPages) => [['id'], ...resultPages.flatMap((p) => p.items.map((i) => [i.id]))]),
   };
 }
 
