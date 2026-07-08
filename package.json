@@ -1,0 +1,46 @@
+{
+  "author": "Andrew Howard",
+  "dependencies": {
+    "apps-script-oauth2": "github:googleworkspace/apps-script-oauth2",
+    "inversify": "^8.1.0",
+    "reflect-metadata": "^0.2.2",
+    "typescript": "^5.9.3"
+  },
+  "description": "A generic, distributable Google Apps Script library for authenticated API access (OAuth2 and static-header auth) from Google Sheets",
+  "devDependencies": {
+    "@eslint/js": "^9.39.2",
+    "@google/clasp": "^3.3.0",
+    "@types/google-apps-script": "^2.0.8",
+    "eslint-config-prettier": "^10.1.8",
+    "eslint-plugin-googleappsscript": "^1.0.5",
+    "eslint-plugin-import": "^2.32.0",
+    "eslint-plugin-jsonc": "^3.1.2",
+    "eslint-plugin-prettier": "^5.5.5",
+    "eslint-plugin-simple-import-sort": "^12.1.1",
+    "globals": "^17.4.0",
+    "jest": "^30.3.0",
+    "prettier": "^3.8.1",
+    "query-string": "^9.3.1",
+    "vite": "^8.0.1",
+    "vite-plugin-static-copy": "^4.0.0"
+  },
+  "homepage": "https://www.volfied.net/",
+  "keywords": [
+    "google-apps-script",
+    "google-workspace"
+  ],
+  "license": "MIT",
+  "name": "api-gas-pump",
+  "scripts": {
+    "build": "vite build --config vite.config.js",
+    "deploy": "npm run build && npm run upload",
+    "dev": "vite build --config vite.config.js --mode development --watch",
+    "format": "prettier --write .",
+    "lint": "eslint .",
+    "postbuild": "npx prettier --write dist/**/*.js",
+    "test": "node --experimental-vm-modules node_modules/jest/bin/jest.js",
+    "upload": "npx clasp push"
+  },
+  "type": "module",
+  "version": "14.3.0"
+}
