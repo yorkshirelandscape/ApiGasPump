@@ -1,0 +1,113 @@
+import { jest } from '@jest/globals';
+
+import { ApiService } from '../src/server/api_service.js';
+import { installGasStubs } from './gas-stubs.js';
+
+function fakeJob({
+  id,
+  destination,
+  hasAccess = true,
+  authUrl = null,
+  pages = [{ items: [{ id: 1 }] }],
+  transform,
+} = {}) {
+  return {
+    id,
+    destination,
+    client: {
+      auth: {
+        hasAccess: jest.fn(() => hasAccess),
+        getAuthorizationUrl: jest.fn(() => authUrl),
+        reset: jest.fn(),
+      },
+      run: jest.fn(() => pages),
+    },
+    queryDef: { id: `${id}-query`, method: 'GET', buildRequest: () => ({}) },
+    transform: transform ?? jest.fn((resultPages) => [['id'], ...resultPages.flatMap((p) => p.items.map((i) => [i.id]))]),
+  };
+}
+
+describe('ApiService', () => {
+  let spreadsheetApp;
+
+  beforeEach(() => {
+    spreadsheetApp = installGasStubs().SpreadsheetApp;
+  });
+
+  describe('setOrigin / getOrigin', () => {
+    it('creates and retrieves a named range by destination name', () => {
+      const range = { fake: 'range' };
+
+      ApiService.setOrigin('MyDest', range);
+
+      expect(ApiService.getOrigin('MyDest')).toBe(range);
+    });
+
+    it('returns undefined for a destination that was never set', () => {
+      expect(ApiService.getOrigin('Nope')).toBeUndefined();
+    });
+  });
+
+  describe('runJob', () => {
+    it('runs the query, transforms the result, and writes it to its own destination', () => {
+      const range = spreadsheetApp.getActiveSpreadsheet().getActiveCell();
+      ApiService.setOrigin('DestA', range);
+      const job = fakeJob({ id: 'job-a', destination: 'DestA' });
+
+      ApiService.runJob(job);
+
+      expect(job.client.run).toHaveBeenCalledWith(job.queryDef, {});
+      expect(job.transform).toHaveBeenCalled();
+      expect(range.setValues).toHaveBeenCalledWith([['id'], [1]]);
+    });
+
+    it('shows the sidebar instead of running when not authorized', () => {
+      const job = fakeJob({
+        id: 'job-b',
+        destination: 'DestB',
+        hasAccess: false,
+        authUrl: 'https://example.com/auth',
+      });
+
+      ApiService.runJob(job);
+
+      expect(job.client.run).not.toHaveBeenCalled();
+      expect(spreadsheetApp.getUi().showSidebar).toHaveBeenCalled();
+    });
+
+    it('throws a clear error if no origin is set for the destination', () => {
+      const job = fakeJob({ id: 'job-c', destination: 'NoOriginSet' });
+
+      expect(() => ApiService.runJob(job)).toThrow(/no origin set/);
+    });
+  });
+
+  describe('runJobs', () => {
+    it('runs each job against its own destination independently', () => {
+      ApiService.setOrigin('DestA', spreadsheetApp.getActiveSpreadsheet().getActiveCell());
+      ApiService.setOrigin('DestB', spreadsheetApp.getActiveSpreadsheet().getActiveCell());
+      const jobA = fakeJob({ id: 'job-a', destination: 'DestA' });
+      const jobB = fakeJob({ id: 'job-b', destination: 'DestB', pages: [{ items: [{ id: 2 }] }] });
+
+      const errors = ApiService.runJobs([jobA, jobB]);
+
+      expect(errors).toEqual([]);
+      expect(jobA.client.run).toHaveBeenCalled();
+      expect(jobB.client.run).toHaveBeenCalled();
+      expect(ApiService.getOrigin('DestA').setValues).toHaveBeenCalledWith([['id'], [1]]);
+      expect(ApiService.getOrigin('DestB').setValues).toHaveBeenCalledWith([['id'], [2]]);
+    });
+
+    it("logs and continues past one job's failure without blocking the others", () => {
+      ApiService.setOrigin('DestGood', spreadsheetApp.getActiveSpreadsheet().getActiveCell());
+      const badJob = fakeJob({ id: 'job-bad', destination: 'DestMissing' });
+      const goodJob = fakeJob({ id: 'job-good', destination: 'DestGood' });
+
+      const errors = ApiService.runJobs([badJob, goodJob]);
+
+      expect(errors).toHaveLength(1);
+      expect(errors[0].id).toBe('job-bad');
+      expect(goodJob.client.run).toHaveBeenCalled();
+    });
+  });
+});
