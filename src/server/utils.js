@@ -1,7 +1,3 @@
-import "reflect-metadata";
-
-import { decorate, injectable } from 'inversify';
-
 class Utils {
   flatten(obj) {
     const output = {};
@@ -39,5 +35,4 @@ class Utils {
   }
 }
 
-decorate(injectable(), Utils);
 export { Utils };

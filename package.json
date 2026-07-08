@@ -1,9 +1,6 @@
 {
   "author": "Andrew Howard",
   "dependencies": {
-    "apps-script-oauth2": "github:googleworkspace/apps-script-oauth2",
-    "inversify": "^8.1.0",
-    "reflect-metadata": "^0.2.2",
     "typescript": "^5.9.3"
   },
   "description": "A generic, distributable Google Apps Script library for authenticated API access (OAuth2 and static-header auth) from Google Sheets",
