@@ -1,3 +1,5 @@
+import { resolvePropertyStore } from './propertyStore.js';
+
 /**
  * Auth strategy wrapping the Apps Script OAuth2 library's
  * authorization-code flow. Implements the common auth strategy
@@ -20,11 +22,17 @@ class OAuth2Auth {
    *   tokenEndpoint: string,
    *   grantType: string,
    *   scopes?: string|string[],
-   * }} auth
+   *   propertyStore?: 'user'|'script',
+   * }} auth propertyStore defaults to 'user' - each person's OAuth
+   *   consent grant is theirs alone, so their token should be isolated
+   *   from other editors of a shared script by default. Pass 'script'
+   *   only if a single shared identity making all the calls is
+   *   actually what's wanted.
    */
   constructor(id, auth) {
     this.id = id;
     this.auth = auth;
+    this.propertyStore = auth.propertyStore ?? 'user';
     this.service = OAuth2.createService(id)
       .setAuthorizationBaseUrl(auth.authEndpoint)
       .setTokenUrl(auth.tokenEndpoint)
@@ -33,7 +41,7 @@ class OAuth2Auth {
       .setCallbackFunction('authCallback')
       .setScope(auth.scopes)
       .setGrantType(auth.grantType)
-      .setPropertyStore(PropertiesService.getScriptProperties());
+      .setPropertyStore(resolvePropertyStore(this.propertyStore));
 
     OAuth2Auth.#registry.set(id, this);
   }

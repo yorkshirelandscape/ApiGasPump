@@ -60,6 +60,27 @@ describe('OAuth2Auth', () => {
     // No instance constructed with the fresh stubs -> empty registry.
     expect(OAuth2Auth.handleCallback({ parameter: {} })).toBe(false);
   });
+
+  it('defaults to UserProperties for token storage, isolating it from other editors', () => {
+    const propertiesService = global.PropertiesService;
+    const instance = auth();
+
+    expect(instance.service.setPropertyStore).toHaveBeenCalledWith(propertiesService.getUserProperties());
+  });
+
+  it('uses ScriptProperties when propertyStore is explicitly set to "script"', () => {
+    const propertiesService = global.PropertiesService;
+    const instance = new OAuth2Auth('oauth2-script-store-test', {
+      clientId: 'id',
+      clientSecret: 'secret',
+      authEndpoint: 'https://example.com/authorize',
+      tokenEndpoint: 'https://example.com/token',
+      grantType: 'authorization_code',
+      propertyStore: 'script',
+    });
+
+    expect(instance.service.setPropertyStore).toHaveBeenCalledWith(propertiesService.getScriptProperties());
+  });
 });
 
 describe('HeaderAuth', () => {
@@ -95,5 +116,30 @@ describe('HeaderAuth', () => {
     auth.reset();
 
     expect(() => auth.getHeaders()).toThrow(/no header value set/);
+  });
+
+  it('defaults to ScriptProperties, since a header secret is typically shared', () => {
+    const auth = new HeaderAuth('header-store-test', { headerName: 'X-Api-Key', headerValue: 'shared-secret' });
+
+    expect(global.PropertiesService.getScriptProperties().getProperty('HeaderAuth.header-store-test.value')).toBe(
+      'shared-secret',
+    );
+    expect(global.PropertiesService.getUserProperties().getProperty('HeaderAuth.header-store-test.value')).toBeNull();
+  });
+
+  it('isolates the value in UserProperties when propertyStore is "user"', () => {
+    const auth = new HeaderAuth('header-user-store-test', {
+      headerName: 'X-Api-Key',
+      headerValue: 'my-own-secret',
+      propertyStore: 'user',
+    });
+
+    expect(global.PropertiesService.getUserProperties().getProperty('HeaderAuth.header-user-store-test.value')).toBe(
+      'my-own-secret',
+    );
+    expect(
+      global.PropertiesService.getScriptProperties().getProperty('HeaderAuth.header-user-store-test.value'),
+    ).toBeNull();
+    expect(auth.getValue()).toBe('my-own-secret');
   });
 });

@@ -1,6 +1,8 @@
+import crypto from 'node:crypto';
+
 import { jest } from '@jest/globals';
 
-function createPropertiesServiceStub() {
+function createPropertiesStub() {
   const store = new Map();
   const properties = {
     getProperty: jest.fn((key) => (store.has(key) ? store.get(key) : null)),
@@ -12,12 +14,22 @@ function createPropertiesServiceStub() {
       store.delete(key);
       return properties;
     }),
-  };
-  return {
-    getScriptProperties: jest.fn(() => properties),
-    getDocumentProperties: jest.fn(() => properties),
-    getUserProperties: jest.fn(() => properties),
     _store: store,
+  };
+  return properties;
+}
+
+function createPropertiesServiceStub() {
+  // Genuinely separate stores, matching real GAS semantics, so tests
+  // can verify a 'user' vs 'script' propertyStore choice actually
+  // isolates values rather than silently sharing one bucket.
+  const scriptProperties = createPropertiesStub();
+  const documentProperties = createPropertiesStub();
+  const userProperties = createPropertiesStub();
+  return {
+    getScriptProperties: jest.fn(() => scriptProperties),
+    getDocumentProperties: jest.fn(() => documentProperties),
+    getUserProperties: jest.fn(() => userProperties),
   };
 }
 
@@ -52,7 +64,7 @@ function createOAuth2Stub({ hasAccess = true, accessToken = 'fake-token' } = {})
       setCallbackFunction: () => service,
       setScope: () => service,
       setGrantType: () => service,
-      setPropertyStore: () => service,
+      setPropertyStore: jest.fn(() => service),
       hasAccess: jest.fn(() => hasAccess),
       getAccessToken: jest.fn(() => accessToken),
       getAuthorizationUrl: jest.fn(() => `https://example.com/authorize?service=${name}`),
@@ -131,6 +143,38 @@ function createLoggerStub() {
 }
 
 /**
+ * Backed by Node's real crypto/Buffer rather than a fake, so tests
+ * exercise genuine HMAC-SHA256/base64 math - not just self-consistency
+ * with whatever assumptions the code under test happens to make.
+ * Converts at the boundary to/from GAS's signed-byte (-128..127, Java
+ * byte[] convention) representation to faithfully match what
+ * Utilities' real methods return.
+ */
+function createUtilitiesStub() {
+  const toSignedBytes = (buffer) => Array.from(buffer, (b) => (b > 127 ? b - 256 : b));
+  const toBuffer = (signedBytes) => Buffer.from(signedBytes.map((b) => (b < 0 ? b + 256 : b)));
+  const toNodeBytes = (value) => (typeof value === 'string' ? Buffer.from(value, 'utf8') : toBuffer(value));
+
+  return {
+    getUuid: jest.fn(() => crypto.randomUUID()),
+    computeHmacSha256Signature: jest.fn((value, key) => {
+      const hmac = crypto.createHmac('sha256', toNodeBytes(key));
+      hmac.update(toNodeBytes(value));
+      return toSignedBytes(hmac.digest());
+    }),
+    base64Encode: jest.fn((value) => toNodeBytes(value).toString('base64')),
+    base64Decode: jest.fn((value) => toSignedBytes(Buffer.from(value, 'base64'))),
+    newBlob: jest.fn((value) => {
+      const buffer = toNodeBytes(value);
+      return {
+        getBytes: jest.fn(() => toSignedBytes(buffer)),
+        getDataAsString: jest.fn(() => buffer.toString('utf8')),
+      };
+    }),
+  };
+}
+
+/**
  * Installs minimal GAS global stubs for a test. Call in beforeEach so
  * each test gets fresh, isolated state.
  * @param {{urlFetchResponses?: Array, oauth2?: object}} [overrides]
@@ -145,6 +189,7 @@ function installGasStubs(overrides = {}) {
     OAuth2: createOAuth2Stub(overrides.oauth2),
     ScriptApp: createScriptAppStub(),
     Logger: createLoggerStub(),
+    Utilities: createUtilitiesStub(),
   };
   Object.assign(globalThis, stubs);
   return stubs;

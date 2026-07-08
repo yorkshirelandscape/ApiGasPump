@@ -1,3 +1,5 @@
+import { resolvePropertyStore } from './propertyStore.js';
+
 /**
  * Auth strategy for APIs that expect a fixed header (e.g. an API
  * key/secret) on every request, with no interactive consent flow.
@@ -7,17 +9,26 @@
 class HeaderAuth {
   /**
    * @param {string} id Unique identifier for this auth strategy instance;
-   *   used to key the stored header value in script properties.
-   * @param {{ headerName: string, headerValue?: string }} options
+   *   used to key the stored header value in the chosen property store.
+   * @param {{ headerName: string, headerValue?: string, propertyStore?: 'user'|'script' }} options
    *   headerValue is optional at construction time; call setValue()
-   *   separately if it isn't known yet.
+   *   separately if it isn't known yet. propertyStore defaults to
+   *   'script' since a header secret is typically one value shared by
+   *   everyone who runs the script, not something each user has their
+   *   own copy of - use 'user' if each person should supply their own
+   *   (e.g. via the secret-sharing import flow) instead.
    */
-  constructor(id, { headerName, headerValue } = {}) {
+  constructor(id, { headerName, headerValue, propertyStore = 'script' } = {}) {
     this.id = id;
     this.headerName = headerName;
+    this.propertyStore = propertyStore;
     if (headerValue !== undefined) {
       this.setValue(headerValue);
     }
+  }
+
+  #properties() {
+    return resolvePropertyStore(this.propertyStore);
   }
 
   #propertyKey() {
@@ -25,15 +36,22 @@ class HeaderAuth {
   }
 
   /**
-   * Stores the header value (e.g. an API secret) in script properties.
+   * Stores the header value (e.g. an API secret).
    * @param {string} value
    */
   setValue(value) {
-    PropertiesService.getScriptProperties().setProperty(this.#propertyKey(), value);
+    this.#properties().setProperty(this.#propertyKey(), value);
+  }
+
+  /**
+   * @returns {?string} The currently stored header value, or null if unset.
+   */
+  getValue() {
+    return this.#properties().getProperty(this.#propertyKey());
   }
 
   getHeaders() {
-    const value = PropertiesService.getScriptProperties().getProperty(this.#propertyKey());
+    const value = this.getValue();
     if (!value) {
       throw new Error(`HeaderAuth(${this.id}): no header value set. Call setValue(value) first.`);
     }
@@ -49,7 +67,7 @@ class HeaderAuth {
   }
 
   reset() {
-    PropertiesService.getScriptProperties().deleteProperty(this.#propertyKey());
+    this.#properties().deleteProperty(this.#propertyKey());
   }
 }
 
