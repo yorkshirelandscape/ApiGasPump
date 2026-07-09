@@ -37,7 +37,7 @@
     "lint": "eslint .",
     "postbuild": "npx prettier --write dist/**/*.js",
     "test": "node --experimental-vm-modules node_modules/jest/bin/jest.js",
-    "upload": "npx clasp push"
+    "upload": "npx clasp push --force"
   },
   "type": "module",
   "version": "14.3.0"
