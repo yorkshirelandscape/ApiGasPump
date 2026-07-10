@@ -13,7 +13,7 @@ const targets = [
   { src: 'appsscript.json', dest: '.', rename: { stripBase: true } },
 ];
 
-export default defineConfig(({ mode }) => ({
+export default defineConfig(() => ({
   plugins: [viteExposeGasFunctions(), viteStaticCopy({ targets })],
   resolve: {
     alias: {
@@ -22,7 +22,12 @@ export default defineConfig(({ mode }) => ({
   },
   build: {
     target: 'es2020',
-    minify: mode !== 'development',
+    // Deployed code runs server-side in Apps Script and is viewed
+    // directly in the online editor / Stackdriver logs - no source
+    // maps to unminify a stack trace, so minifying only makes
+    // debugging harder for zero real benefit (no network download to
+    // shrink, nowhere near Apps Script's size quota).
+    minify: false,
     outDir: resolve(__dirname, 'dist'),
     emptyOutDir: true,
     lib: {
