@@ -10,7 +10,6 @@ const __dirname = dirname(__filename);
 
 const targets = [
   { src: 'src/html/*.html', dest: '.', rename: { stripBase: true } },
-  { src: 'functions/**/*.js', dest: '.', rename: { stripBase: true } },
   { src: 'appsscript.json', dest: '.', rename: { stripBase: true } },
 ];
 
