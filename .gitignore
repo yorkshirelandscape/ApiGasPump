@@ -5,3 +5,5 @@ node_modules
 /PLAN.md
 dist/
 .claude/settings.local.json
+.lsp/
+.clj-kondo/
