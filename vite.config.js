@@ -8,10 +8,7 @@ import viteExposeGasFunctions from './vite-plugins/gas-expose.js';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 
-const targets = [
-  { src: 'src/html/*.html', dest: '.', rename: { stripBase: true } },
-  { src: 'appsscript.json', dest: '.', rename: { stripBase: true } },
-];
+const targets = [{ src: 'appsscript.json', dest: '.', rename: { stripBase: true } }];
 
 export default defineConfig(() => ({
   plugins: [viteExposeGasFunctions(), viteStaticCopy({ targets })],
