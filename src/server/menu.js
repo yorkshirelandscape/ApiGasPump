@@ -71,9 +71,66 @@ function importSecretDemo() {
   }
 }
 
+/**
+ * Prompts for a value, returning null if the user cancels or leaves it
+ * blank (treated the same way: skip this step, leave anything already
+ * configured untouched).
+ */
+function promptForValue(ui, title, message) {
+  const response = ui.prompt(title, message, ui.ButtonSet.OK_CANCEL);
+  if (response.getSelectedButton() !== ui.Button.OK) {
+    return null;
+  }
+  const text = response.getResponseText();
+  return text ? text : null;
+}
+
+/**
+ * Guided setup for the demo jobs: walks through the OAuth2 client
+ * credentials, the header-auth secret, and the two destination named
+ * ranges, in one pass. Every step is skippable (cancel or leave blank)
+ * and safe to re-run - it only touches what you actually enter, and
+ * ApiService.setOrigin() no-ops on a named range that already exists.
+ *
+ * Demo/testbed only, same as the rest of this menu: a consuming
+ * project would write its own setup flow for its own real jobs.
+ */
+function init() {
+  const ui = SpreadsheetApp.getUi();
+  const scriptProperties = PropertiesService.getScriptProperties();
+
+  ui.alert(
+    'ApiGasPump setup',
+    "This walks through configuring the demo jobs (fabricated example endpoints, not real APIs). Cancel or leave any prompt blank to skip that step - whatever's already configured is left alone.",
+    ui.ButtonSet.OK
+  );
+
+  const clientId = promptForValue(ui, 'OAuth2 demo: client ID', 'Enter the demo OAuth2 client ID:');
+  if (clientId) {
+    scriptProperties.setProperty('DEMO_OAUTH2_CLIENT_ID', clientId);
+  }
+
+  const clientSecret = promptForValue(ui, 'OAuth2 demo: client secret', 'Enter the demo OAuth2 client secret:');
+  if (clientSecret) {
+    scriptProperties.setProperty('DEMO_OAUTH2_CLIENT_SECRET', clientSecret);
+  }
+
+  ApiService.setOrigin('DemoOAuth2Data');
+
+  const headerValue = promptForValue(ui, 'Header-auth demo: API key', 'Enter the value for the X-Api-Key header:');
+  if (headerValue) {
+    getDemoHeaderJob().client.auth.setValue(headerValue);
+  }
+
+  ApiService.setOrigin('DemoHeaderData');
+
+  ui.alert('Setup complete', 'Open the "ApiGasPump Demo" menu and try "Refresh API data" to test it.', ui.ButtonSet.OK);
+}
+
 function onOpen() {
   SpreadsheetApp.getUi()
     .createMenu('ApiGasPump Demo')
+    .addItem('Guided setup...', 'init')
     .addItem('Refresh API data', 'refreshApiData')
     .addSeparator()
     .addItem('Share secret...', 'shareSecretDemo')
@@ -81,4 +138,4 @@ function onOpen() {
     .addToUi();
 }
 
-export { importSecretDemo, onOpen, refreshApiData, shareSecretDemo };
+export { importSecretDemo, init, onOpen, refreshApiData, shareSecretDemo };

@@ -51,9 +51,15 @@ function getDemoJobs() {
   const headerClient = new ApiClient({
     id: 'demo-header',
     baseEndpoint: 'https://example.com/api/rest',
+    // No headerValue passed here on purpose: HeaderAuth manages its own
+    // storage internally (via setValue()/getValue()), so the value set
+    // through init() or the Share/Import secret flow survives. Passing
+    // a headerValue here would make the constructor overwrite that
+    // storage on every single call to getDemoJobs() - including with
+    // null whenever this property happened to be unset, silently
+    // wiping out anything already configured.
     auth: new HeaderAuth('demo-header', {
       headerName: 'X-Api-Key',
-      headerValue: PropertiesService.getScriptProperties().getProperty('DEMO_HEADER_API_KEY'),
     }),
   });
 
