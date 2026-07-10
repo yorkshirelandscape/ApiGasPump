@@ -132,7 +132,11 @@ class ApiService {
 
 /**
  * Shared OAuth2 callback for all OAuth2Auth instances in the script.
- * Apps Script requires this to be a top-level global function.
+ * See init()'s doc comment in menu.js for full setup instructions -
+ * in short, your own bound script needs a thin top-level
+ * authCallback(request) wrapper delegating here, since Apps Script's
+ * OAuth2 callback dispatch (like triggers and menu items) only
+ * resolves plain function names in the calling project itself.
  * @param {!Object} request The callback request object.
  * @returns {HtmlOutput} The HTML output to display to the user.
  */

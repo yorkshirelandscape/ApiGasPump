@@ -5,6 +5,15 @@ import { ApiService } from './api_service.js';
 // Demo/testbed only: this menu and the job list it runs against are
 // illustrative wiring for this library, not real API integrations. A
 // consuming project defines and owns its own jobs and menu.
+
+/**
+ * Runs the demo job list (a fabricated OAuth2 job and a fabricated
+ * header-auth job against made-up endpoints) and writes each job's
+ * results to its own named range. If a job's auth strategy hasn't
+ * been authorized yet, shows its sidebar instead of running it.
+ *
+ * Run init() first to configure credentials and destination ranges.
+ */
 function refreshApiData() {
   ApiService.runJobs(getDemoJobs());
 }
@@ -24,6 +33,13 @@ function showCopyableText(title, text) {
   SpreadsheetApp.getUi().showModalDialog(html, title);
 }
 
+/**
+ * Exports the demo header-auth job's currently-configured secret as a
+ * passphrase-protected blob (shown in a copyable dialog), so it can be
+ * shared with a teammate out-of-band (e.g. pasted into chat) without
+ * exposing it in plaintext. Pair with importSecretDemo() on their end.
+ * Tell them the passphrase separately - never alongside the blob.
+ */
 function shareSecretDemo() {
   const ui = SpreadsheetApp.getUi();
   const value = getDemoHeaderJob().client.auth.getValue();
@@ -45,6 +61,12 @@ function shareSecretDemo() {
   showCopyableText('Share this secret', blob);
 }
 
+/**
+ * Imports a secret blob produced by shareSecretDemo() (prompts for the
+ * blob and the passphrase your teammate gave you separately), and
+ * stores the decoded value as the demo header-auth job's secret. Shows
+ * a friendly error if the passphrase is wrong or the blob is corrupted.
+ */
 function importSecretDemo() {
   const ui = SpreadsheetApp.getUi();
 
@@ -86,11 +108,45 @@ function promptForValue(ui, title, message) {
 }
 
 /**
- * Guided setup for the demo jobs: walks through the OAuth2 client
- * credentials, the header-auth secret, and the two destination named
- * ranges, in one pass. Every step is skippable (cancel or leave blank)
- * and safe to re-run - it only touches what you actually enter, and
- * ApiService.setOrigin() no-ops on a named range that already exists.
+ * START HERE. Guided setup for the demo jobs - walks through the
+ * OAuth2 client credentials, the header-auth secret, and the two
+ * destination named ranges, in one pass. Every step is skippable
+ * (cancel or leave a prompt blank) and safe to re-run: it only
+ * touches what you actually enter, and existing named ranges are left
+ * alone.
+ *
+ * SETUP: this is an Apps Script Library. Apps Script's simple
+ * triggers (onOpen) and menu-item callbacks only resolve plain
+ * top-level function names within the calling project itself - they
+ * can't reference a library function directly (e.g. "Library.onOpen"
+ * doesn't work as a trigger/menu handler). So after adding this
+ * library to your own bound script (Resources/Libraries, or the
+ * newer editor's Services panel), paste these thin delegating
+ * wrappers into your own project's code (substitute whatever
+ * identifier you gave the library for "ApiGasPump" below):
+ *
+ *   function onOpen() { ApiGasPump.onOpen(); }
+ *   function init() { ApiGasPump.init(); }
+ *   function refreshApiData() { ApiGasPump.refreshApiData(); }
+ *   function shareSecretDemo() { ApiGasPump.shareSecretDemo(); }
+ *   function importSecretDemo() { ApiGasPump.importSecretDemo(); }
+ *   function authCallback(request) { return ApiGasPump.authCallback(request); }
+ *
+ * Your own project's manifest (appsscript.json) also needs its own
+ * explicit oauthScopes - Apps Script's automatic scope detection
+ * doesn't trace into library code, so without this the library's
+ * calls will fail at runtime with "You do not have permission to
+ * call ...", not at consent time:
+ *
+ *   "oauthScopes": [
+ *     "https://www.googleapis.com/auth/spreadsheets.currentonly",
+ *     "https://www.googleapis.com/auth/script.container.ui",
+ *     "https://www.googleapis.com/auth/script.external_request"
+ *   ]
+ *
+ * Once that's pasted in: reload the spreadsheet, open the "ApiGasPump
+ * Demo" menu, run "Guided setup..." (this function), then
+ * "Refresh API data" to see it work end-to-end.
  *
  * Demo/testbed only, same as the rest of this menu: a consuming
  * project would write its own setup flow for its own real jobs.
@@ -127,6 +183,12 @@ function init() {
   ui.alert('Setup complete', 'Open the "ApiGasPump Demo" menu and try "Refresh API data" to test it.', ui.ButtonSet.OK);
 }
 
+/**
+ * Builds the "ApiGasPump Demo" menu. See init()'s doc comment for the
+ * full setup instructions - this can't fire automatically from a
+ * spreadsheet open on its own, it needs a thin onOpen() wrapper in
+ * your own bound script that calls this.
+ */
 function onOpen() {
   SpreadsheetApp.getUi()
     .createMenu('ApiGasPump Demo')
