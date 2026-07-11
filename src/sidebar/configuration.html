@@ -703,7 +703,7 @@
         byId('query-method').value = 'GET';
         byId('query-payload').value = '';
         byId('query-responseRootPath').value = '';
-        byId('query-expandArraysAsColumns').checked = false;
+        byId('query-expandArraysAsColumns').checked = true;
         byId('query-importJsonQuery').value = '/';
         importJsonOptionKeys.forEach(function (key) {
           byId('query-opt-' + key).checked = false;
@@ -736,7 +736,7 @@
         byId('query-method').value = query.method || 'GET';
         byId('query-payload').value = query.payload || '';
         byId('query-responseRootPath').value = query.responseRootPath || '';
-        byId('query-expandArraysAsColumns').checked = !!query.expandArraysAsColumns;
+        byId('query-expandArraysAsColumns').checked = query.expandArraysAsColumns !== false;
         byId('query-importJsonQuery').value = query.importJsonQuery || '/';
         (query.importJsonOptions || []).forEach(function (key) {
           var checkbox = byId('query-opt-' + key);

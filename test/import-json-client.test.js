@@ -121,7 +121,59 @@ describe('ImportJsonClient', () => {
       expect(() => client.request({ rootPath: 'data/mySessions/edges' })).toThrow(/missing "mySessions"/);
     });
 
-    it('expandArrays pivots array-of-objects fields nested inside each top-level record into 1-based-keyed objects', () => {
+    it('expandArrays is on by default: leaves the top-level record list as a real array, one row per element', () => {
+      stubs = installGasStubs({
+        urlFetchResponses: [{ text: JSON.stringify([{ id: 1 }, { id: 2 }]) }],
+      });
+      importJson = stubs.ImportJSON;
+      const client = new ImportJsonClient({
+        id: 'test',
+        baseEndpoint: 'https://example.com/graphql',
+        auth: fakeAuth(),
+      });
+
+      client.request();
+
+      const [rootObject] = importJson.parseJSONObject.mock.calls[0];
+      expect(Array.isArray(rootObject)).toBe(true);
+      expect(rootObject).toEqual([{ id: 1 }, { id: 2 }]);
+    });
+
+    it('collapses an ordinary nested field to just its own leaf name, regardless of depth', () => {
+      stubs = installGasStubs({
+        urlFetchResponses: [{ text: JSON.stringify([{ id: 1, slot: { venue: { name: 'Hall A' } } }]) }],
+      });
+      importJson = stubs.ImportJSON;
+      const client = new ImportJsonClient({
+        id: 'test',
+        baseEndpoint: 'https://example.com/graphql',
+        auth: fakeAuth(),
+      });
+
+      client.request();
+
+      const [rootObject] = importJson.parseJSONObject.mock.calls[0];
+      expect(rootObject).toEqual([{ id: 1, name: 'Hall A' }]);
+    });
+
+    it("pivots an array field's scalar elements into field.# columns", () => {
+      stubs = installGasStubs({
+        urlFetchResponses: [{ text: JSON.stringify([{ id: 1, tags: ['x', 'y'] }]) }],
+      });
+      importJson = stubs.ImportJSON;
+      const client = new ImportJsonClient({
+        id: 'test',
+        baseEndpoint: 'https://example.com/graphql',
+        auth: fakeAuth(),
+      });
+
+      client.request();
+
+      const [rootObject] = importJson.parseJSONObject.mock.calls[0];
+      expect(rootObject).toEqual([{ id: 1, 'tags.1': 'x', 'tags.2': 'y' }]);
+    });
+
+    it("pivots an array field's object elements into parent.#.field columns, one per record", () => {
       stubs = installGasStubs({
         urlFetchResponses: [
           {
@@ -139,18 +191,18 @@ describe('ImportJsonClient', () => {
         auth: fakeAuth(),
       });
 
-      client.request({ expandArrays: true });
+      client.request();
 
       const [rootObject] = importJson.parseJSONObject.mock.calls[0];
       expect(rootObject).toEqual([
-        { id: 1, players: { 1: { name: 'A' }, 2: { name: 'B' } } },
-        { id: 2, players: { 1: { name: 'C' } } },
+        { id: 1, 'players.1.name': 'A', 'players.2.name': 'B' },
+        { id: 2, 'players.1.name': 'C' },
       ]);
     });
 
-    it('expandArrays leaves the top-level record list itself as a real array (still one row per element)', () => {
+    it('composes prefixes through a nested array inside a pivoted array element', () => {
       stubs = installGasStubs({
-        urlFetchResponses: [{ text: JSON.stringify([{ id: 1 }, { id: 2 }]) }],
+        urlFetchResponses: [{ text: JSON.stringify([{ players: [{ name: 'A', tags: ['x', 'y'] }] }]) }],
       });
       importJson = stubs.ImportJSON;
       const client = new ImportJsonClient({
@@ -159,31 +211,26 @@ describe('ImportJsonClient', () => {
         auth: fakeAuth(),
       });
 
-      client.request({ expandArrays: true });
+      client.request();
 
       const [rootObject] = importJson.parseJSONObject.mock.calls[0];
-      expect(Array.isArray(rootObject)).toBe(true);
-      expect(rootObject).toEqual([{ id: 1 }, { id: 2 }]);
+      expect(rootObject).toEqual([{ 'players.1.name': 'A', 'players.1.tags.1': 'x', 'players.1.tags.2': 'y' }]);
     });
 
-    it('leaves scalar arrays alone even with expandArrays on (ImportJSON already joins those into one cell)', () => {
+    it('throws when two different fields would collide onto the same column, instead of clobbering one', () => {
       stubs = installGasStubs({
-        urlFetchResponses: [{ text: JSON.stringify([{ id: 1, tags: ['x', 'y'] }]) }],
+        urlFetchResponses: [{ text: JSON.stringify([{ event: { name: 'Con' }, venue: { name: 'Hall A' } }]) }],
       });
-      importJson = stubs.ImportJSON;
       const client = new ImportJsonClient({
         id: 'test',
         baseEndpoint: 'https://example.com/graphql',
         auth: fakeAuth(),
       });
 
-      client.request({ expandArrays: true });
-
-      const [rootObject] = importJson.parseJSONObject.mock.calls[0];
-      expect(rootObject).toEqual([{ id: 1, tags: ['x', 'y'] }]);
+      expect(() => client.request()).toThrow(/two fields both map to the column "name"/);
     });
 
-    it('does not expand arrays when expandArrays is not set', () => {
+    it('opts out of expansion with expandArrays: false, keeping ImportJSON-native nested structure/headers', () => {
       stubs = installGasStubs({
         urlFetchResponses: [{ text: JSON.stringify([{ id: 1, players: [{ name: 'A' }] }]) }],
       });
@@ -194,7 +241,7 @@ describe('ImportJsonClient', () => {
         auth: fakeAuth(),
       });
 
-      client.request();
+      client.request({ expandArrays: false });
 
       const [rootObject] = importJson.parseJSONObject.mock.calls[0];
       expect(rootObject).toEqual([{ id: 1, players: [{ name: 'A' }] }]);

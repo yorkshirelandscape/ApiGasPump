@@ -49,7 +49,7 @@ describe('buildJob', () => {
     const built = job.queryDef.buildRequest();
 
     expect(job.queryDef.method).toBe('GET');
-    expect(built).toEqual({ body: null, query: '/items', options: 'noInherit', rootPath: '', expandArrays: false });
+    expect(built).toEqual({ body: null, query: '/items', options: 'noInherit', rootPath: '', expandArrays: true });
   });
 
   it("threads responseRootPath through to the job's queryDef as rootPath", () => {
@@ -84,6 +84,35 @@ describe('buildJob', () => {
     expect(built.expandArrays).toBe(true);
   });
 
+  it('defaults expandArrays to true when expandArraysAsColumns is unset (e.g. a query saved before the option existed)', () => {
+    const query = {
+      id: 'query-7',
+      connectionId: 'conn-1',
+      endpoint: 'https://example.com/graphql',
+      destination: 'Dest',
+    };
+    const connection = { id: 'conn-1', authType: 'none' };
+
+    const built = buildJob(query, connection, stores).queryDef.buildRequest();
+
+    expect(built.expandArrays).toBe(true);
+  });
+
+  it('honors an explicit expandArraysAsColumns: false opt-out', () => {
+    const query = {
+      id: 'query-8',
+      connectionId: 'conn-1',
+      endpoint: 'https://example.com/graphql',
+      expandArraysAsColumns: false,
+      destination: 'Dest',
+    };
+    const connection = { id: 'conn-1', authType: 'none' };
+
+    const built = buildJob(query, connection, stores).queryDef.buildRequest();
+
+    expect(built.expandArrays).toBe(false);
+  });
+
   it('defaults method to GET and query to "/" when omitted', () => {
     const query = { id: 'query-3', connectionId: 'conn-1', endpoint: 'https://example.com/api', destination: 'Dest' };
     const connection = { id: 'conn-1', authType: 'none' };
@@ -92,7 +121,7 @@ describe('buildJob', () => {
     const built = job.queryDef.buildRequest();
 
     expect(job.queryDef.method).toBe('GET');
-    expect(built).toEqual({ body: null, query: '/', options: '', rootPath: '', expandArrays: false });
+    expect(built).toEqual({ body: null, query: '/', options: '', rootPath: '', expandArrays: true });
   });
 
   it("the job's transform unwraps ImportJsonClient's single-page result", () => {

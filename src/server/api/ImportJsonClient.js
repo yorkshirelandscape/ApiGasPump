@@ -45,13 +45,13 @@ class ImportJsonClient {
    *   query paths) navigated into the parsed response before handing
    *   it to ImportJSON - e.g. "data/mySessions/edges" to skip past a
    *   GraphQL envelope. Empty/omitted means flatten the whole response.
-   *   expandArrays converts every array-of-objects *nested inside* each
-   *   top-level record (not the top-level record list itself) into an
-   *   index-keyed object before flattening - see #expand's doc comment.
+   *   expandArrays (default true - pass false to opt out) fully
+   *   flattens each top-level record before handing it to ImportJSON -
+   *   see #expand's doc comment for the exact header-naming rules.
    * @returns {Array<Array<*>>} The flattened rows ImportJSON produces -
    *   first row headers, the rest data.
    */
-  request({ method = 'GET', body = null, query = '/', options = '', rootPath = '', expandArrays = false } = {}) {
+  request({ method = 'GET', body = null, query = '/', options = '', rootPath = '', expandArrays = true } = {}) {
     const fetchOptions = {
       ...this.requestDefaults,
       method,
@@ -70,7 +70,7 @@ class ImportJsonClient {
     const parsed = JSON.parse(response.getContentText());
     let rootObject = ImportJsonClient.#navigate(parsed, rootPath);
     if (expandArrays) {
-      rootObject = ImportJsonClient.#expand(rootObject, false);
+      rootObject = ImportJsonClient.#expand(rootObject);
     }
 
     return ImportJSON.parseJSONObject(rootObject, query, options, ImportJSON.includeXPath, ImportJSON.defaultTransform);
@@ -103,44 +103,101 @@ class ImportJsonClient {
   }
 
   /**
-   * ImportJSON's flattener starts a new row for every element of an
-   * array-of-objects it walks into, at any depth - so a record with
-   * several array-valued sub-fields (e.g. a session with both GM
-   * signups and virtual tabletops) doesn't produce one row per record;
-   * it produces one row per sub-array element, stacked, with unrelated
-   * columns bleeding across via ImportJSON's inherit-from-row-above
-   * behavior. To get "one row per top-level record, sub-arrays spread
-   * into numbered columns" instead, this recursively replaces every
-   * array-of-objects *below* the top-level record list with a plain
-   * object keyed by 1-based position (e.g. players: [a, b] becomes
-   * players: {1: a, 2: b}) - ImportJSON treats plain objects as more
-   * columns on the current row, never a new row, so nothing below a
-   * record ever splits it. The top-level list itself (insideRecord
-   * false on the initial call) is left as a real array, since that's
-   * what should still produce one row per element.
+   * Finds the top-level record-producing array - the response itself,
+   * if it's already an array of objects, or the first array of objects
+   * reached while descending through wrapper objects otherwise (e.g. a
+   * GraphQL response whose actual records sit a level or two below a
+   * shared "data"/query-name wrapper) - and replaces each record with
+   * a fully flattened version of itself (see #flattenRecord). Anything
+   * outside that array (wrapper objects around it) is left untouched,
+   * so ImportJSON's own native walk still handles it normally,
+   * including inheriting any wrapper-level sibling fields down into
+   * every row the way it always has.
+   *
+   * This exists because ImportJSON's flattener starts a new row for
+   * every element of an array-of-objects it walks into, at any depth -
+   * so a record with several array-valued sub-fields (e.g. a session
+   * with both GM signups and virtual tabletops) doesn't produce one
+   * row per record; it produces one row per sub-array element,
+   * stacked, with unrelated columns bleeding across via ImportJSON's
+   * inherit-from-row-above behavior.
    */
-  static #expand(value, insideRecord) {
+  static #expand(value) {
     if (Array.isArray(value)) {
       if (!ImportJsonClient.#isObjectArray(value)) {
         return value;
       }
-      if (!insideRecord) {
-        return value.map((item) => ImportJsonClient.#expand(item, true));
-      }
-      const pivoted = {};
-      value.forEach((item, index) => {
-        pivoted[index + 1] = ImportJsonClient.#expand(item, true);
-      });
-      return pivoted;
+      return value.map((record) => ImportJsonClient.#flattenRecord(record));
     }
     if (ImportJsonClient.#isObject(value)) {
       const out = {};
       for (const key of Object.keys(value)) {
-        out[key] = ImportJsonClient.#expand(value[key], insideRecord);
+        out[key] = ImportJsonClient.#expand(value[key]);
       }
       return out;
     }
     return value;
+  }
+
+  /**
+   * Fully flattens one record into a single-level plain object - every
+   * value a scalar, every key already the final header name - so
+   * ImportJSON never re-derives a "parent field field" chain for it.
+   * Naming rules:
+   *   - An ordinary (non-array) nested field's header is just its own
+   *     leaf name, no matter how deep the nesting - "slot.venue.name"
+   *     becomes the column "name", not "Slot Venue Name".
+   *   - An array field's elements become "field.#" (1-based) if the
+   *     element is a scalar, or "parent.#.<leafName>" for each of the
+   *     element's own leaf fields if it's an object - recursing the
+   *     same leaf-name-only rule inside it. A further nested array
+   *     inside that element composes onto the same prefix rather than
+   *     resetting it (e.g. "sessions.1.tags.2").
+   * Throws if two different fields would collide onto the same final
+   * key, rather than silently letting one clobber the other in the
+   * output - e.g. two differently-nested fields that both happen to
+   * be named "name".
+   */
+  static #flattenRecord(record) {
+    const flat = {};
+    ImportJsonClient.#collectObject(record, '', flat);
+    return flat;
+  }
+
+  static #collectObject(object, prefix, flat) {
+    for (const key of Object.keys(object)) {
+      const value = object[key];
+      if (Array.isArray(value)) {
+        ImportJsonClient.#collectArray(value, prefix ? `${prefix}.${key}` : key, flat);
+      } else if (ImportJsonClient.#isObject(value)) {
+        // Ordinary nesting never extends the prefix - only descending
+        // into another array does (see #collectArray) - so a leaf
+        // stays named after just itself, however deep it's buried.
+        ImportJsonClient.#collectObject(value, prefix, flat);
+      } else {
+        ImportJsonClient.#setLeaf(flat, prefix ? `${prefix}.${key}` : key, value);
+      }
+    }
+  }
+
+  static #collectArray(array, arrayPrefix, flat) {
+    array.forEach((item, index) => {
+      const itemPrefix = `${arrayPrefix}.${index + 1}`;
+      if (ImportJsonClient.#isObject(item)) {
+        ImportJsonClient.#collectObject(item, itemPrefix, flat);
+      } else {
+        ImportJsonClient.#setLeaf(flat, itemPrefix, item);
+      }
+    });
+  }
+
+  static #setLeaf(flat, key, value) {
+    if (Object.prototype.hasOwnProperty.call(flat, key)) {
+      throw new Error(
+        `ImportJsonClient: two fields both map to the column "${key}" - rename one of them (or its parent) to avoid clobbering data.`
+      );
+    }
+    flat[key] = value;
   }
 
   static #isObject(value) {

@@ -25,7 +25,12 @@ function buildJob(query, connection, stores) {
         query: query.importJsonQuery || '/',
         options: (query.importJsonOptions || []).join(','),
         rootPath: query.responseRootPath || '',
-        expandArrays: !!query.expandArraysAsColumns,
+        // Default on - tabular, one-row-per-record output is this
+        // library's primary use case. query.expandArraysAsColumns is
+        // undefined for both brand-new queries and any query saved
+        // before this option existed, so both cases pick up the
+        // default; only an explicit false opts out.
+        expandArrays: query.expandArraysAsColumns !== false,
       }),
     },
     // ImportJsonClient.run() always returns a single page of
