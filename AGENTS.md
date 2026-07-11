@@ -14,7 +14,7 @@ Google Apps Script (V8 runtime) · JavaScript ES6+ · Node.js · Vite (bundling 
 - `src/demo/jobs.js` — illustrative job examples against fabricated endpoints. **Never real API logic.**
 - `vite-plugins/gas-expose.js` — generates the actual global functions Apps Script sees; also copies JSDoc onto them (see gotchas below).
 - `test/gas-stubs.js` — GAS global mocks for every test file.
-- `src/server/connections/`, `src/server/connections.js`, `src/sidebar/connections.html` — Connection management (endpoint + auth, no query/response shape yet). See `PLAN.md` for the connections/queries split rationale.
+- `src/server/connections/`, `src/server/connections.js`, `src/sidebar/connections.html` — Connection management (auth only - name + auth type + credentials, deliberately no endpoint URL). See `PLAN.md` for the connections/queries split rationale, including why an endpoint URL belongs to a (not-yet-built) Query instead.
 
 ## Gotchas (read before touching related code)
 
