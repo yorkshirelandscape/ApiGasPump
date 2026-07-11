@@ -62,6 +62,16 @@
       .status {
         font-size: 12px;
       }
+      .callback-uri {
+        margin-top: 6px;
+        padding: 6px;
+        background: #f4f4f4;
+        border-radius: 4px;
+      }
+      .callback-uri input {
+        margin-top: 4px;
+        font-family: monospace;
+      }
     </style>
   </head>
   <body>
@@ -103,6 +113,13 @@
       </div>
 
       <div class="oauth2-fields">
+        <div class="callback-uri">
+          <div class="hint">
+            Before you can get a Client ID/secret, most OAuth2 providers make you register a callback URL first.
+            Use this one:
+          </div>
+          <input id="oauth2CallbackUri" type="text" readonly onclick="this.select()" />
+        </div>
         <label>Client ID<input id="oauth2ClientId" type="text" /></label>
         <label>Client secret<input id="oauth2ClientSecret" type="password" /></label>
         <label
@@ -386,6 +403,14 @@
       byId('saveButton').addEventListener('click', saveClicked);
       byId('cancelButton').addEventListener('click', cancelForm);
       byId('authType').addEventListener('change', onAuthTypeChanged);
+
+      // Deterministic from this script's own id - fetch once and reuse
+      // for the whole sidebar session rather than re-fetching per form open.
+      google.script.run
+        .withSuccessHandler(function (uri) {
+          byId('oauth2CallbackUri').value = uri;
+        })
+        .getOAuth2CallbackUri();
 
       refreshList();
     </script>

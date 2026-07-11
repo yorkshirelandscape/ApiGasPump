@@ -3,6 +3,7 @@ import {
   deleteConnection,
   getConnectionAuthorizationUrl,
   getConnectionIdByName,
+  getOAuth2CallbackUri,
   importConnectionSecret,
   listConnections,
   saveConnection,
@@ -181,5 +182,9 @@ describe('connections server functions', () => {
     saveConnection({ name: 'Duplicate', authType: 'none' });
 
     expect(() => getConnectionIdByName('Duplicate')).toThrow(/Multiple connections are named/);
+  });
+
+  it('getOAuth2CallbackUri returns the deterministic callback URL for this script', () => {
+    expect(getOAuth2CallbackUri()).toBe('https://script.google.com/macros/d/fake-script-id/usercallback');
   });
 });

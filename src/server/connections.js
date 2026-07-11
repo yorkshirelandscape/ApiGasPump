@@ -5,6 +5,9 @@ import {
   listConnections as listConnectionConfigs,
   saveConnection,
 } from './connections/connectionStore.js';
+import { Utils } from './utils.js';
+
+const utils = new Utils();
 
 function findConnection(id) {
   const connection = listConnectionConfigs().find((c) => c.id === id);
@@ -85,6 +88,18 @@ function getConnectionAuthorizationUrl(id) {
 }
 
 /**
+ * The redirect/callback URL an OAuth2 provider needs registered against
+ * a client ID before it'll issue one - most providers require this at
+ * app-registration time, before the user even has credentials to enter
+ * into a Connection's form. Deterministic from this script's own id, so
+ * there's nothing for the user to compute or guess.
+ * @returns {string}
+ */
+function getOAuth2CallbackUri() {
+  return utils.getCallbackUri();
+}
+
+/**
  * Exports a header-auth connection's currently-configured secret as a
  * passphrase-protected blob, so it can be shared with a teammate
  * out-of-band (e.g. pasted into chat) without exposing it in plaintext.
@@ -133,6 +148,7 @@ export {
   deleteConnection,
   getConnectionAuthorizationUrl,
   getConnectionIdByName,
+  getOAuth2CallbackUri,
   importConnectionSecret,
   listConnections,
   saveConnection,
