@@ -155,8 +155,8 @@ function createScriptAppStub() {
 function createImportJsonStub(rows = [['header'], ['value']]) {
   return {
     ImportJSONAdvanced: jest.fn(() => rows),
-    includeXPath_: jest.fn(),
-    defaultTransform_: jest.fn(),
+    includeXPath: jest.fn(),
+    defaultTransform: jest.fn(),
   };
 }
 

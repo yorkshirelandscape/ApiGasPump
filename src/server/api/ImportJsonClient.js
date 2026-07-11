@@ -57,8 +57,8 @@ class ImportJsonClient {
       fetchOptions,
       query,
       options,
-      ImportJSON.includeXPath_,
-      ImportJSON.defaultTransform_
+      ImportJSON.includeXPath,
+      ImportJSON.defaultTransform
     );
   }
 

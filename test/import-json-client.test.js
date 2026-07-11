@@ -55,8 +55,8 @@ describe('ImportJsonClient', () => {
       });
       expect(query).toBe('/data');
       expect(options).toBe('noHeaders');
-      expect(includeFunc).toBe(importJson.includeXPath_);
-      expect(transformFunc).toBe(importJson.defaultTransform_);
+      expect(includeFunc).toBe(importJson.includeXPath);
+      expect(transformFunc).toBe(importJson.defaultTransform);
     });
 
     it('defaults to GET with no body when not specified', () => {
