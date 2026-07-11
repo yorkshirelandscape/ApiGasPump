@@ -100,8 +100,7 @@
       <h2>Connections</h2>
       <div id="globalError" class="error" style="display: none"></div>
       <div id="list"></div>
-      <button id="addButton" type="button">Add connection...</button>
-      <button id="refreshButton" type="button">Refresh</button>
+      <button id="addButton" type="button">Add connection</button>
 
       <fieldset id="form" style="display: none">
         <legend id="formLegend">Add connection</legend>
@@ -202,13 +201,14 @@
           div.className = 'connection';
 
           var authLabel = { none: 'No auth', header: 'Static header', oauth2: 'OAuth2' }[connection.authType];
+          var authorized = connection.status && connection.status.authorized;
           var statusText = '';
           if (connection.status && connection.status.error) {
             statusText = 'Status unavailable';
           } else if (connection.authType === 'header') {
             statusText = connection.status && connection.status.hasSecret ? 'Secret set' : 'No secret set';
           } else if (connection.authType === 'oauth2') {
-            statusText = connection.status && connection.status.authorized ? 'Authorized' : 'Not authorized yet';
+            statusText = authorized ? 'Authorized' : 'Not authorized yet';
           }
 
           div.innerHTML =
@@ -217,9 +217,11 @@
             (statusText ? '<div class="status"></div>' : '') +
             '<button data-action="edit">Edit</button>' +
             '<button data-action="delete">Delete</button>' +
-            (connection.authType === 'oauth2' ? '<button data-action="authorize">Authorize...</button>' : '') +
+            (connection.authType === 'oauth2'
+              ? '<button data-action="authorize">' + (authorized ? 'Refresh' : 'Authorize') + '</button>'
+              : '') +
             (connection.authType === 'header'
-              ? '<button data-action="share">Share secret...</button><button data-action="import">Import secret...</button>'
+              ? '<button data-action="share">Share secret</button><button data-action="import">Import secret</button>'
               : '');
 
           div.querySelector('.label').textContent = connection.name || '(unnamed connection)';
@@ -238,7 +240,7 @@
           var authorizeButton = div.querySelector('[data-action="authorize"]');
           if (authorizeButton) {
             authorizeButton.addEventListener('click', function () {
-              authorizeClicked(connection.id);
+              authorizeOrRefreshClicked(connection.id, authorizeButton);
             });
           }
           var shareButton = div.querySelector('[data-action="share"]');
@@ -390,13 +392,28 @@
           .deleteConnection(connection.id);
       }
 
-      function authorizeClicked(id) {
+      // A single button doing double duty: "Authorize" opens the OAuth
+      // consent tab and immediately relabels itself "Refresh" (there's
+      // no way to know from here when - or whether - that tab actually
+      // finishes), since the next useful thing to do is check whether
+      // it worked. Already-authorized connections render straight into
+      // the "Refresh" state on load. Either way "Refresh" just re-fetches
+      // the whole list, which re-derives the real state from the server -
+      // if authorization didn't actually happen, the next render reverts
+      // this button back to "Authorize" on its own.
+      function authorizeOrRefreshClicked(id, buttonEl) {
+        if (buttonEl.textContent === 'Refresh') {
+          refreshList();
+          return;
+        }
         google.script.run
           .withSuccessHandler(function (url) {
             if (url) {
               window.open(url);
+              buttonEl.textContent = 'Refresh';
             } else {
               window.alert('This connection is already authorized (or has no interactive authorization step).');
+              buttonEl.textContent = 'Refresh';
             }
           })
           .withFailureHandler(function (error) {
@@ -483,12 +500,11 @@
       }
 
       byId('addButton').addEventListener('click', startAdd);
-      byId('refreshButton').addEventListener('click', refreshList);
       byId('saveButton').addEventListener('click', saveClicked);
       byId('cancelButton').addEventListener('click', cancelForm);
       byId('authType').addEventListener('change', onAuthTypeChanged);
 
-      // "Authorize..." opens the OAuth consent flow in a separate tab -
+      // "Authorize" opens the OAuth consent flow in a separate tab -
       // nothing tells this sidebar when that flow completes, so the
       // list would otherwise stay stale (still "Not authorized yet")
       // until manually refreshed. Re-fetch whenever this tab regains
