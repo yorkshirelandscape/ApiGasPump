@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+<!doctype html>
 <html>
   <head>
     <base target="_top" />
@@ -216,7 +216,9 @@
             Connection
             <select id="query-connectionId"></select>
           </label>
-          <label>Endpoint URL<input id="query-endpoint" type="text" placeholder="https://api.example.com/graphql" /></label>
+          <label
+            >Endpoint URL<input id="query-endpoint" type="text" placeholder="https://api.example.com/graphql"
+          /></label>
           <label>
             Method
             <select id="query-method">
@@ -227,7 +229,15 @@
               <option value="DELETE">DELETE</option>
             </select>
           </label>
-          <label>Payload <span class="hint">(request body, optional)</span><textarea id="query-payload"></textarea></label>
+          <label
+            >Payload <span class="hint">(request body, optional)</span><textarea id="query-payload"></textarea>
+          </label>
+          <label
+            >Response root path
+            <span class="hint"
+              >(optional - navigate into the response before flattening, e.g. GraphQL's data/mySessions/edges)</span
+            ><input id="query-responseRootPath" type="text" placeholder="data/mySessions/edges"
+          /></label>
           <label
             >ImportJSON query <span class="hint">(comma-separated paths, "/" for everything)</span
             ><input id="query-importJsonQuery" type="text" placeholder="/"
@@ -677,6 +687,7 @@
         byId('query-endpoint').value = '';
         byId('query-method').value = 'GET';
         byId('query-payload').value = '';
+        byId('query-responseRootPath').value = '';
         byId('query-importJsonQuery').value = '/';
         importJsonOptionKeys.forEach(function (key) {
           byId('query-opt-' + key).checked = false;
@@ -708,6 +719,7 @@
         byId('query-endpoint').value = query.endpoint || '';
         byId('query-method').value = query.method || 'GET';
         byId('query-payload').value = query.payload || '';
+        byId('query-responseRootPath').value = query.responseRootPath || '';
         byId('query-importJsonQuery').value = query.importJsonQuery || '/';
         (query.importJsonOptions || []).forEach(function (key) {
           var checkbox = byId('query-opt-' + key);
@@ -730,6 +742,7 @@
           endpoint: byId('query-endpoint').value.trim(),
           method: byId('query-method').value,
           payload: byId('query-payload').value,
+          responseRootPath: byId('query-responseRootPath').value.trim(),
           importJsonQuery: byId('query-importJsonQuery').value.trim() || '/',
           importJsonOptions: importJsonOptionKeys.filter(function (key) {
             return byId('query-opt-' + key).checked;

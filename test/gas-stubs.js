@@ -150,12 +150,12 @@ function createScriptAppStub() {
 }
 
 /**
- * @param {Array<Array<*>>} [rows] The flattened rows ImportJSONAdvanced
+ * @param {Array<Array<*>>} [rows] The flattened rows parseJSONObject
  *   should return - defaults to a trivial one-column, one-row table.
  */
 function createImportJsonStub(rows = [['header'], ['value']]) {
   return {
-    ImportJSONAdvanced: jest.fn(() => rows),
+    parseJSONObject: jest.fn(() => rows),
     includeXPath: jest.fn(),
     defaultTransform: jest.fn(),
   };

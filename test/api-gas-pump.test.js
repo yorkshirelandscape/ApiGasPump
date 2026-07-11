@@ -48,7 +48,7 @@ describe('createApiGasPump', () => {
     pump.setQueryOrigin(query.id);
 
     expect(() => pump.runQuery(query.id)).not.toThrow();
-    expect(stubs.ImportJSON.ImportJSONAdvanced).toHaveBeenCalled();
+    expect(stubs.ImportJSON.parseJSONObject).toHaveBeenCalled();
   });
 
   it('exposes showConfigurationSidebar/onOpen unbound (no stores/scriptId needed)', () => {

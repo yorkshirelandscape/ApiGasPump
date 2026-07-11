@@ -55,7 +55,7 @@ describe('queries server functions', () => {
 
     runQuery(query.id, stores, 'fake-script-id');
 
-    expect(importJson.ImportJSONAdvanced).toHaveBeenCalled();
+    expect(importJson.parseJSONObject).toHaveBeenCalled();
     const workbook = spreadsheetApp.getActiveSpreadsheet();
     const namedRange = workbook.getNamedRanges().find((r) => r.getName() === 'MyDest');
     expect(namedRange.getRange().setValues).toHaveBeenCalledWith([['id'], [1]]);

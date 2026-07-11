@@ -36,6 +36,6 @@ describe('menu', () => {
     const errors = refreshApiData(stores, 'fake-script-id');
 
     expect(errors).toEqual([]);
-    expect(stubs.ImportJSON.ImportJSONAdvanced).toHaveBeenCalled();
+    expect(stubs.ImportJSON.parseJSONObject).toHaveBeenCalled();
   });
 });

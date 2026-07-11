@@ -13,19 +13,21 @@ function fakeAuth(headers = { Authorization: 'Bearer fake' }) {
 }
 
 describe('ImportJsonClient', () => {
+  let stubs;
   let importJson;
 
   beforeEach(() => {
-    importJson = installGasStubs({
+    stubs = installGasStubs({
       importJsonRows: [
         ['a', 'b'],
         [1, 2],
       ],
-    }).ImportJSON;
+    });
+    importJson = stubs.ImportJSON;
   });
 
   describe('request', () => {
-    it('delegates to ImportJSONAdvanced with the endpoint, merged headers, query, and options', () => {
+    it('fetches the endpoint and delegates the parsed response to ImportJSON.parseJSONObject', () => {
       const client = new ImportJsonClient({
         id: 'test',
         baseEndpoint: 'https://example.com/graphql',
@@ -44,8 +46,7 @@ describe('ImportJsonClient', () => {
         ['a', 'b'],
         [1, 2],
       ]);
-      const [url, fetchOptions, query, options, includeFunc, transformFunc] =
-        importJson.ImportJSONAdvanced.mock.calls[0];
+      const [url, fetchOptions] = stubs.UrlFetchApp.fetch.mock.calls[0];
       expect(url).toBe('https://example.com/graphql');
       expect(fetchOptions).toEqual({
         headers: { 'X-Default': 'default', Authorization: 'Bearer fake' },
@@ -54,6 +55,8 @@ describe('ImportJsonClient', () => {
         contentType: 'application/json',
         payload: '{"query":"{ x }"}',
       });
+      const [rootObject, query, options, includeFunc, transformFunc] = importJson.parseJSONObject.mock.calls[0];
+      expect(rootObject).toEqual({});
       expect(query).toBe('/data');
       expect(options).toBe('noHeaders');
       expect(includeFunc).toBe(importJson.includeXPath);
@@ -70,7 +73,7 @@ describe('ImportJsonClient', () => {
 
       client.request({ method: 'POST', body: 'a=1&b=2' });
 
-      const [, fetchOptions] = importJson.ImportJSONAdvanced.mock.calls[0];
+      const [, fetchOptions] = stubs.UrlFetchApp.fetch.mock.calls[0];
       expect(fetchOptions.contentType).toBe('application/x-www-form-urlencoded');
     });
 
@@ -79,11 +82,43 @@ describe('ImportJsonClient', () => {
 
       client.request();
 
-      const [, fetchOptions, query, options] = importJson.ImportJSONAdvanced.mock.calls[0];
+      const [, fetchOptions] = stubs.UrlFetchApp.fetch.mock.calls[0];
+      const [, query, options] = importJson.parseJSONObject.mock.calls[0];
       expect(fetchOptions.method).toBe('GET');
       expect(fetchOptions.payload).toBeUndefined();
       expect(query).toBe('/');
       expect(options).toBe('');
+    });
+
+    it('navigates rootPath before handing the response to ImportJSON, unwrapping a GraphQL-style envelope', () => {
+      stubs = installGasStubs({
+        importJsonRows: [['id'], [1]],
+        urlFetchResponses: [{ text: JSON.stringify({ data: { mySessions: { edges: [{ id: 1 }, { id: 2 }] } } }) }],
+      });
+      importJson = stubs.ImportJSON;
+      const client = new ImportJsonClient({
+        id: 'test',
+        baseEndpoint: 'https://example.com/graphql',
+        auth: fakeAuth(),
+      });
+
+      client.request({ rootPath: 'data/mySessions/edges' });
+
+      const [rootObject] = importJson.parseJSONObject.mock.calls[0];
+      expect(rootObject).toEqual([{ id: 1 }, { id: 2 }]);
+    });
+
+    it('throws a clear error when rootPath does not match the response shape', () => {
+      stubs = installGasStubs({
+        urlFetchResponses: [{ text: JSON.stringify({ data: {} }) }],
+      });
+      const client = new ImportJsonClient({
+        id: 'test',
+        baseEndpoint: 'https://example.com/graphql',
+        auth: fakeAuth(),
+      });
+
+      expect(() => client.request({ rootPath: 'data/mySessions/edges' })).toThrow(/missing "mySessions"/);
     });
   });
 

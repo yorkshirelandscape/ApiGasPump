@@ -49,7 +49,23 @@ describe('buildJob', () => {
     const built = job.queryDef.buildRequest();
 
     expect(job.queryDef.method).toBe('GET');
-    expect(built).toEqual({ body: null, query: '/items', options: 'noInherit' });
+    expect(built).toEqual({ body: null, query: '/items', options: 'noInherit', rootPath: '' });
+  });
+
+  it("threads responseRootPath through to the job's queryDef as rootPath", () => {
+    const query = {
+      id: 'query-5',
+      connectionId: 'conn-1',
+      endpoint: 'https://example.com/graphql',
+      responseRootPath: 'data/mySessions/edges',
+      destination: 'Dest',
+    };
+    const connection = { id: 'conn-1', authType: 'none' };
+
+    const job = buildJob(query, connection, stores);
+    const built = job.queryDef.buildRequest();
+
+    expect(built.rootPath).toBe('data/mySessions/edges');
   });
 
   it('defaults method to GET and query to "/" when omitted', () => {
@@ -60,7 +76,7 @@ describe('buildJob', () => {
     const built = job.queryDef.buildRequest();
 
     expect(job.queryDef.method).toBe('GET');
-    expect(built).toEqual({ body: null, query: '/', options: '' });
+    expect(built).toEqual({ body: null, query: '/', options: '', rootPath: '' });
   });
 
   it("the job's transform unwraps ImportJsonClient's single-page result", () => {
@@ -71,6 +87,6 @@ describe('buildJob', () => {
     const pages = job.client.run(job.queryDef, {});
 
     expect(job.transform(pages)).toEqual([['id'], [1]]);
-    expect(importJson.ImportJSONAdvanced).toHaveBeenCalled();
+    expect(importJson.parseJSONObject).toHaveBeenCalled();
   });
 });
