@@ -50,8 +50,17 @@
         margin-top: 6px;
       }
       .oauth2-fields,
-      .header-fields {
+      .header-fields,
+      .store-field {
         display: none;
+      }
+      .hint {
+        font-weight: normal;
+        color: #666;
+        font-size: 12px;
+      }
+      .status {
+        font-size: 12px;
       }
     </style>
   </head>
@@ -74,8 +83,22 @@
         </select>
       </label>
 
+      <div class="store-field">
+        <label>
+          Secret storage
+          <select id="propertyStore">
+            <option value="script">Shared (script-wide, visible to other editors in Project Settings)</option>
+            <option value="user">Just me (per-editor, isolated from other editors)</option>
+          </select>
+        </label>
+      </div>
+
       <div class="header-fields">
         <label>Header name<input id="headerName" type="text" placeholder="X-Api-Key" /></label>
+        <label
+          >Secret value <span class="hint">(leave blank to keep the current value)</span
+          ><input id="headerSecretValue" type="password"
+        /></label>
       </div>
 
       <div class="oauth2-fields">
@@ -120,9 +143,17 @@
           div.className = 'connection';
 
           var authLabel = { none: 'No auth', header: 'Static header', oauth2: 'OAuth2' }[connection.authType];
+          var statusText = '';
+          if (connection.authType === 'header') {
+            statusText = connection.status && connection.status.hasSecret ? 'Secret set' : 'No secret set';
+          } else if (connection.authType === 'oauth2') {
+            statusText = connection.status && connection.status.authorized ? 'Authorized' : 'Not authorized yet';
+          }
+
           div.innerHTML =
             '<div class="label"></div>' +
             '<div class="meta"></div>' +
+            (statusText ? '<div class="status"></div>' : '') +
             '<button data-action="edit">Edit</button>' +
             '<button data-action="delete">Delete</button>' +
             (connection.authType === 'oauth2' ? '<button data-action="authorize">Authorize...</button>' : '') +
@@ -131,7 +162,11 @@
               : '');
 
           div.querySelector('.label').textContent = connection.label || connection.id;
-          div.querySelector('.meta').textContent = authLabel + ' · ' + connection.baseEndpoint;
+          div.querySelector('.meta').textContent =
+            authLabel + ' · ' + connection.baseEndpoint + ' · ' + (connection.propertyStore || 'default') + ' storage';
+          if (statusText) {
+            div.querySelector('.status').textContent = statusText;
+          }
 
           div.querySelector('[data-action="edit"]').addEventListener('click', function () {
             startEdit(connection);
@@ -166,6 +201,20 @@
         var authType = byId('authType').value;
         document.querySelector('.header-fields').style.display = authType === 'header' ? 'block' : 'none';
         document.querySelector('.oauth2-fields').style.display = authType === 'oauth2' ? 'block' : 'none';
+        document.querySelector('.store-field').style.display = authType === 'none' ? 'none' : 'block';
+      }
+
+      // Only called on genuine user interaction with the authType select
+      // (not when startEdit sets .value programmatically), so it won't
+      // clobber a saved connection's actual propertyStore choice.
+      function onAuthTypeChanged() {
+        showAuthTypeFields();
+        var authType = byId('authType').value;
+        if (authType === 'header') {
+          byId('propertyStore').value = 'script';
+        } else if (authType === 'oauth2') {
+          byId('propertyStore').value = 'user';
+        }
       }
 
       function resetForm() {
@@ -174,7 +223,9 @@
         byId('label').value = '';
         byId('baseEndpoint').value = '';
         byId('authType').value = 'none';
+        byId('propertyStore').value = 'script';
         byId('headerName').value = '';
+        byId('headerSecretValue').value = '';
         byId('oauth2ClientId').value = '';
         byId('oauth2ClientSecret').value = '';
         byId('oauth2AuthEndpoint').value = '';
@@ -200,6 +251,8 @@
         byId('label').value = connection.label || '';
         byId('baseEndpoint').value = connection.baseEndpoint || '';
         byId('authType').value = connection.authType;
+        byId('propertyStore').value =
+          connection.propertyStore || (connection.authType === 'oauth2' ? 'user' : 'script');
         byId('headerName').value = connection.headerName || '';
         if (connection.oauth2) {
           byId('oauth2ClientId').value = connection.oauth2.clientId || '';
@@ -236,9 +289,13 @@
           authType: authType,
         };
 
+        var secretValue = '';
         if (authType === 'header') {
+          config.propertyStore = byId('propertyStore').value;
           config.headerName = byId('headerName').value.trim();
+          secretValue = byId('headerSecretValue').value;
         } else if (authType === 'oauth2') {
+          config.propertyStore = byId('propertyStore').value;
           config.oauth2 = {
             clientId: byId('oauth2ClientId').value.trim(),
             clientSecret: byId('oauth2ClientSecret').value.trim(),
@@ -251,8 +308,21 @@
         byId('formError').textContent = '';
         google.script.run
           .withSuccessHandler(function () {
-            cancelForm();
-            refreshList();
+            if (secretValue) {
+              google.script.run
+                .withSuccessHandler(function () {
+                  cancelForm();
+                  refreshList();
+                })
+                .withFailureHandler(function (error) {
+                  byId('formError').textContent = 'Connection saved, but setting the secret failed: ' + (error.message || error);
+                  refreshList();
+                })
+                .setConnectionSecret(id, secretValue);
+            } else {
+              cancelForm();
+              refreshList();
+            }
           })
           .withFailureHandler(function (error) {
             byId('formError').textContent = error.message || String(error);
@@ -321,7 +391,7 @@
       byId('addButton').addEventListener('click', startAdd);
       byId('saveButton').addEventListener('click', saveClicked);
       byId('cancelButton').addEventListener('click', cancelForm);
-      byId('authType').addEventListener('change', showAuthTypeFields);
+      byId('authType').addEventListener('change', onAuthTypeChanged);
 
       refreshList();
     </script>

@@ -1,13 +1,58 @@
 import { exportSecret, importSecret } from './api/auth/secretSharing.js';
 import { buildAuth } from './connections/buildAuth.js';
-import { deleteConnection, listConnections, saveConnection } from './connections/connectionStore.js';
+import {
+  deleteConnection,
+  listConnections as listConnectionConfigs,
+  saveConnection,
+} from './connections/connectionStore.js';
 
 function findConnection(id) {
-  const connection = listConnections().find((c) => c.id === id);
+  const connection = listConnectionConfigs().find((c) => c.id === id);
   if (!connection) {
     throw new Error(`No connection found with id "${id}".`);
   }
   return connection;
+}
+
+/**
+ * @param {object} connection A connection config.
+ * @returns {object} A small status summary for display - {} for a
+ *   no-auth connection, {hasSecret} for header-auth, {authorized} for
+ *   OAuth2.
+ */
+function computeStatus(connection) {
+  if (connection.authType === 'header') {
+    return { hasSecret: Boolean(buildAuth(connection).getValue()) };
+  }
+  if (connection.authType === 'oauth2') {
+    return { authorized: buildAuth(connection).hasAccess() };
+  }
+  return {};
+}
+
+/**
+ * @returns {Array<object>} All persisted connection configs, each
+ *   annotated with a `status` summary (see computeStatus).
+ */
+function listConnections() {
+  return listConnectionConfigs().map((connection) => ({ ...connection, status: computeStatus(connection) }));
+}
+
+/**
+ * Sets a header-auth connection's secret value directly. Kept separate
+ * from saveConnection() so the plain secret value never has to pass
+ * through - or get persisted as part of - the connection config blob,
+ * consistent with how HeaderAuth already stores it apart from its own
+ * non-secret settings.
+ * @param {string} id
+ * @param {string} value
+ */
+function setConnectionSecret(id, value) {
+  const connection = findConnection(id);
+  if (connection.authType !== 'header') {
+    throw new Error(`Connection "${id}" is not a header-auth connection.`);
+  }
+  buildAuth(connection).setValue(value);
 }
 
 /**
@@ -70,6 +115,7 @@ export {
   importConnectionSecret,
   listConnections,
   saveConnection,
+  setConnectionSecret,
   shareConnectionSecret,
   showConnectionsSidebar,
 };

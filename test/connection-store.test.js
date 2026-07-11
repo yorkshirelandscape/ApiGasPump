@@ -60,4 +60,25 @@ describe('connectionStore', () => {
 
     expect(() => deleteConnection('conn-none')).not.toThrow();
   });
+
+  it('deleteConnection clears a user-store header secret from the user store, not the script store', () => {
+    saveConnection({
+      id: 'conn-header-user',
+      label: 'Header conn',
+      baseEndpoint: 'https://h.example.com',
+      authType: 'header',
+      headerName: 'X-Api-Key',
+      propertyStore: 'user',
+    });
+    new HeaderAuth('conn-header-user', { headerName: 'X-Api-Key', headerValue: 'shh', propertyStore: 'user' });
+    expect(global.PropertiesService.getUserProperties().getProperty('HeaderAuth.conn-header-user.value')).toBe('shh');
+
+    deleteConnection('conn-header-user');
+
+    // Regression check: deleteConnection must reset() using the SAME
+    // propertyStore the connection was actually configured with, not
+    // HeaderAuth's 'script' default - otherwise the real secret is
+    // orphaned in 'user' storage while reset() clears the wrong bucket.
+    expect(global.PropertiesService.getUserProperties().getProperty('HeaderAuth.conn-header-user.value')).toBeNull();
+  });
 });

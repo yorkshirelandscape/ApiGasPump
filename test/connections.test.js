@@ -3,7 +3,9 @@ import {
   deleteConnection,
   getConnectionAuthorizationUrl,
   importConnectionSecret,
+  listConnections,
   saveConnection,
+  setConnectionSecret,
   shareConnectionSecret,
   showConnectionsSidebar,
 } from '../src/server/connections.js';
@@ -96,5 +98,63 @@ describe('connections server functions', () => {
 
     expect(globalThis.HtmlService.createHtmlOutputFromFile).toHaveBeenCalledWith('connections');
     expect(globalThis.SpreadsheetApp.getUi().showSidebar).toHaveBeenCalled();
+  });
+
+  it("setConnectionSecret sets a header connection's value directly", () => {
+    saveConnection({
+      id: 'header-direct',
+      label: 'Header conn',
+      baseEndpoint: 'https://example.com',
+      authType: 'header',
+      headerName: 'X-Api-Key',
+    });
+
+    setConnectionSecret('header-direct', 'set-directly');
+
+    expect(new HeaderAuth('header-direct', { headerName: 'X-Api-Key' }).getValue()).toBe('set-directly');
+  });
+
+  it('setConnectionSecret throws for a non-header connection', () => {
+    saveConnection({ id: 'none-conn', label: 'None', baseEndpoint: 'https://example.com', authType: 'none' });
+
+    expect(() => setConnectionSecret('none-conn', 'value')).toThrow(/not a header-auth connection/);
+  });
+
+  it('listConnections annotates each connection with a status summary', () => {
+    saveConnection({ id: 'none-conn', label: 'None', baseEndpoint: 'https://example.com', authType: 'none' });
+    saveConnection({
+      id: 'header-set',
+      label: 'Header set',
+      baseEndpoint: 'https://example.com',
+      authType: 'header',
+      headerName: 'X-Api-Key',
+    });
+    setConnectionSecret('header-set', 'a-value');
+    saveConnection({
+      id: 'header-unset',
+      label: 'Header unset',
+      baseEndpoint: 'https://example.com',
+      authType: 'header',
+      headerName: 'X-Api-Key',
+    });
+    saveConnection({
+      id: 'oauth-authorized',
+      label: 'OAuth',
+      baseEndpoint: 'https://example.com',
+      authType: 'oauth2',
+      oauth2: {
+        clientId: 'id',
+        clientSecret: 'secret',
+        authEndpoint: 'https://example.com/authorize',
+        tokenEndpoint: 'https://example.com/token',
+      },
+    });
+
+    const byId = Object.fromEntries(listConnections().map((c) => [c.id, c.status]));
+
+    expect(byId['none-conn']).toEqual({});
+    expect(byId['header-set']).toEqual({ hasSecret: true });
+    expect(byId['header-unset']).toEqual({ hasSecret: false });
+    expect(byId['oauth-authorized']).toEqual({ authorized: true });
   });
 });

@@ -48,7 +48,7 @@ function deleteConnection(id) {
   saveAll(connections.filter((c) => c.id !== id));
 
   if (target && target.authType === 'header') {
-    new HeaderAuth(id, { headerName: target.headerName }).reset();
+    new HeaderAuth(id, { headerName: target.headerName, propertyStore: target.propertyStore }).reset();
   }
 }
 

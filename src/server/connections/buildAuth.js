@@ -9,15 +9,21 @@ import { OAuth2Auth } from '../api/auth/OAuth2Auth.js';
  * OAuth2, the underlying OAuth2 library's token storage - be shared
  * across every query built against this connection, rather than each
  * query needing its own separate authorization.
- * @param {{id: string, authType: 'none'|'header'|'oauth2', headerName?: string, oauth2?: object}} config
+ * @param {{id: string, authType: 'none'|'header'|'oauth2', headerName?: string, oauth2?: object, propertyStore?: 'user'|'script'}} config
+ *   propertyStore, if omitted, falls back to each strategy's own default
+ *   (HeaderAuth: 'script', OAuth2Auth: 'user') - see their JSDoc for why.
  * @returns {{getHeaders: Function, hasAccess: Function, getAuthorizationUrl: Function, reset: Function}}
  */
 function buildAuth(config) {
   switch (config.authType) {
     case 'header':
-      return new HeaderAuth(config.id, { headerName: config.headerName });
+      return new HeaderAuth(config.id, { headerName: config.headerName, propertyStore: config.propertyStore });
     case 'oauth2':
-      return new OAuth2Auth(config.id, { ...config.oauth2, grantType: 'authorization_code' });
+      return new OAuth2Auth(config.id, {
+        ...config.oauth2,
+        grantType: 'authorization_code',
+        propertyStore: config.propertyStore,
+      });
     case 'none':
       return new NoAuth();
     default:

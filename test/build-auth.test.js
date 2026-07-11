@@ -42,4 +42,34 @@ describe('buildAuth', () => {
   it('throws for an unrecognized authType', () => {
     expect(() => buildAuth({ id: 'c4', authType: 'bogus' })).toThrow(/unknown authType/);
   });
+
+  it('passes propertyStore through to HeaderAuth', () => {
+    buildAuth({ id: 'c5', authType: 'header', headerName: 'X-Api-Key', propertyStore: 'user' }).setValue('secret');
+
+    expect(global.PropertiesService.getUserProperties().getProperty('HeaderAuth.c5.value')).toBe('secret');
+    expect(global.PropertiesService.getScriptProperties().getProperty('HeaderAuth.c5.value')).toBeNull();
+  });
+
+  it('defaults HeaderAuth to script-store when propertyStore is omitted', () => {
+    buildAuth({ id: 'c6', authType: 'header', headerName: 'X-Api-Key' }).setValue('secret');
+
+    expect(global.PropertiesService.getScriptProperties().getProperty('HeaderAuth.c6.value')).toBe('secret');
+  });
+
+  it('passes propertyStore through to OAuth2Auth', () => {
+    const propertiesService = global.PropertiesService;
+    const auth = buildAuth({
+      id: 'c7',
+      authType: 'oauth2',
+      propertyStore: 'script',
+      oauth2: {
+        clientId: 'id',
+        clientSecret: 'secret',
+        authEndpoint: 'https://example.com/authorize',
+        tokenEndpoint: 'https://example.com/token',
+      },
+    });
+
+    expect(auth.service.setPropertyStore).toHaveBeenCalledWith(propertiesService.getScriptProperties());
+  });
 });

@@ -5,6 +5,7 @@ import {
   importConnectionSecret,
   listConnections,
   saveConnection,
+  setConnectionSecret,
   shareConnectionSecret,
 } from './server/connections.js';
 import {
@@ -27,6 +28,7 @@ export {
   onOpen,
   refreshApiData,
   saveConnection,
+  setConnectionSecret,
   shareConnectionSecret,
   shareSecretDemo,
   showConnectionsSidebar,
