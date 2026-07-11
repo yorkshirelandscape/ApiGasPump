@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <base target="_top" />
+    <style>
+      body {
+        font-family: Arial, sans-serif;
+        font-size: 13px;
+        margin: 8px;
+      }
+      h2 {
+        font-size: 15px;
+        margin: 0 0 8px;
+      }
+      .connection {
+        border: 1px solid #ccc;
+        border-radius: 4px;
+        padding: 8px;
+        margin-bottom: 8px;
+      }
+      .connection .label {
+        font-weight: bold;
+      }
+      .connection .meta {
+        color: #666;
+        font-size: 12px;
+        margin-bottom: 6px;
+      }
+      .connection button {
+        margin-right: 4px;
+      }
+      .empty {
+        color: #666;
+        font-style: italic;
+      }
+      fieldset {
+        margin-top: 12px;
+      }
+      label {
+        display: block;
+        margin-top: 6px;
+      }
+      input,
+      select {
+        width: 100%;
+        box-sizing: border-box;
+      }
+      .error {
+        color: #b00020;
+        margin-top: 6px;
+      }
+      .oauth2-fields,
+      .header-fields {
+        display: none;
+      }
+    </style>
+  </head>
+  <body>
+    <h2>Connections</h2>
+    <div id="list"></div>
+    <button id="addButton" type="button">Add connection...</button>
+
+    <fieldset id="form" style="display: none">
+      <legend id="formLegend">Add connection</legend>
+      <label>Connection ID (unique, can't be changed later)<input id="id" type="text" /></label>
+      <label>Label<input id="label" type="text" /></label>
+      <label>Base endpoint URL<input id="baseEndpoint" type="text" placeholder="https://api.example.com" /></label>
+      <label>
+        Auth type
+        <select id="authType">
+          <option value="none">None (public endpoint)</option>
+          <option value="header">Static header (e.g. API key)</option>
+          <option value="oauth2">OAuth2</option>
+        </select>
+      </label>
+
+      <div class="header-fields">
+        <label>Header name<input id="headerName" type="text" placeholder="X-Api-Key" /></label>
+      </div>
+
+      <div class="oauth2-fields">
+        <label>Client ID<input id="oauth2ClientId" type="text" /></label>
+        <label>Client secret<input id="oauth2ClientSecret" type="password" /></label>
+        <label>Authorization endpoint<input id="oauth2AuthEndpoint" type="text" /></label>
+        <label>Token endpoint<input id="oauth2TokenEndpoint" type="text" /></label>
+        <label>Scopes (space-separated, optional)<input id="oauth2Scopes" type="text" /></label>
+      </div>
+
+      <div style="margin-top: 10px">
+        <button id="saveButton" type="button">Save</button>
+        <button id="cancelButton" type="button">Cancel</button>
+      </div>
+      <div id="formError" class="error"></div>
+    </fieldset>
+
+    <script>
+      var connections = [];
+      var editingId = null;
+
+      function byId(id) {
+        return document.getElementById(id);
+      }
+
+      function refreshList() {
+        google.script.run.withSuccessHandler(renderList).listConnections();
+      }
+
+      function renderList(list) {
+        connections = list;
+        var container = byId('list');
+        container.innerHTML = '';
+
+        if (list.length === 0) {
+          container.innerHTML = '<div class="empty">No connections configured yet.</div>';
+          return;
+        }
+
+        list.forEach(function (connection) {
+          var div = document.createElement('div');
+          div.className = 'connection';
+
+          var authLabel = { none: 'No auth', header: 'Static header', oauth2: 'OAuth2' }[connection.authType];
+          div.innerHTML =
+            '<div class="label"></div>' +
+            '<div class="meta"></div>' +
+            '<button data-action="edit">Edit</button>' +
+            '<button data-action="delete">Delete</button>' +
+            (connection.authType === 'oauth2' ? '<button data-action="authorize">Authorize...</button>' : '') +
+            (connection.authType === 'header'
+              ? '<button data-action="share">Share secret...</button><button data-action="import">Import secret...</button>'
+              : '');
+
+          div.querySelector('.label').textContent = connection.label || connection.id;
+          div.querySelector('.meta').textContent = authLabel + ' · ' + connection.baseEndpoint;
+
+          div.querySelector('[data-action="edit"]').addEventListener('click', function () {
+            startEdit(connection);
+          });
+          div.querySelector('[data-action="delete"]').addEventListener('click', function () {
+            deleteConnectionClicked(connection.id);
+          });
+          var authorizeButton = div.querySelector('[data-action="authorize"]');
+          if (authorizeButton) {
+            authorizeButton.addEventListener('click', function () {
+              authorizeClicked(connection.id);
+            });
+          }
+          var shareButton = div.querySelector('[data-action="share"]');
+          if (shareButton) {
+            shareButton.addEventListener('click', function () {
+              shareClicked(connection.id);
+            });
+          }
+          var importButton = div.querySelector('[data-action="import"]');
+          if (importButton) {
+            importButton.addEventListener('click', function () {
+              importClicked(connection.id);
+            });
+          }
+
+          container.appendChild(div);
+        });
+      }
+
+      function showAuthTypeFields() {
+        var authType = byId('authType').value;
+        document.querySelector('.header-fields').style.display = authType === 'header' ? 'block' : 'none';
+        document.querySelector('.oauth2-fields').style.display = authType === 'oauth2' ? 'block' : 'none';
+      }
+
+      function resetForm() {
+        byId('id').value = '';
+        byId('id').disabled = false;
+        byId('label').value = '';
+        byId('baseEndpoint').value = '';
+        byId('authType').value = 'none';
+        byId('headerName').value = '';
+        byId('oauth2ClientId').value = '';
+        byId('oauth2ClientSecret').value = '';
+        byId('oauth2AuthEndpoint').value = '';
+        byId('oauth2TokenEndpoint').value = '';
+        byId('oauth2Scopes').value = '';
+        byId('formError').textContent = '';
+        showAuthTypeFields();
+      }
+
+      function startAdd() {
+        editingId = null;
+        resetForm();
+        byId('formLegend').textContent = 'Add connection';
+        byId('form').style.display = 'block';
+      }
+
+      function startEdit(connection) {
+        editingId = connection.id;
+        resetForm();
+        byId('formLegend').textContent = 'Edit connection';
+        byId('id').value = connection.id;
+        byId('id').disabled = true;
+        byId('label').value = connection.label || '';
+        byId('baseEndpoint').value = connection.baseEndpoint || '';
+        byId('authType').value = connection.authType;
+        byId('headerName').value = connection.headerName || '';
+        if (connection.oauth2) {
+          byId('oauth2ClientId').value = connection.oauth2.clientId || '';
+          byId('oauth2ClientSecret').value = connection.oauth2.clientSecret || '';
+          byId('oauth2AuthEndpoint').value = connection.oauth2.authEndpoint || '';
+          byId('oauth2TokenEndpoint').value = connection.oauth2.tokenEndpoint || '';
+          byId('oauth2Scopes').value = (connection.oauth2.scopes || []).join(' ');
+        }
+        showAuthTypeFields();
+        byId('form').style.display = 'block';
+      }
+
+      function cancelForm() {
+        byId('form').style.display = 'none';
+      }
+
+      function saveClicked() {
+        var id = byId('id').value.trim();
+        var authType = byId('authType').value;
+
+        if (!id) {
+          byId('formError').textContent = 'Connection ID is required.';
+          return;
+        }
+        if (!editingId && connections.some(function (c) { return c.id === id; })) {
+          byId('formError').textContent = 'A connection with this ID already exists.';
+          return;
+        }
+
+        var config = {
+          id: id,
+          label: byId('label').value.trim(),
+          baseEndpoint: byId('baseEndpoint').value.trim(),
+          authType: authType,
+        };
+
+        if (authType === 'header') {
+          config.headerName = byId('headerName').value.trim();
+        } else if (authType === 'oauth2') {
+          config.oauth2 = {
+            clientId: byId('oauth2ClientId').value.trim(),
+            clientSecret: byId('oauth2ClientSecret').value.trim(),
+            authEndpoint: byId('oauth2AuthEndpoint').value.trim(),
+            tokenEndpoint: byId('oauth2TokenEndpoint').value.trim(),
+            scopes: byId('oauth2Scopes').value.trim() ? byId('oauth2Scopes').value.trim().split(/\s+/) : [],
+          };
+        }
+
+        byId('formError').textContent = '';
+        google.script.run
+          .withSuccessHandler(function () {
+            cancelForm();
+            refreshList();
+          })
+          .withFailureHandler(function (error) {
+            byId('formError').textContent = error.message || String(error);
+          })
+          .saveConnection(config);
+      }
+
+      function deleteConnectionClicked(id) {
+        if (!window.confirm('Delete connection "' + id + '"? This also clears any stored secret for it.')) {
+          return;
+        }
+        google.script.run.withSuccessHandler(refreshList).deleteConnection(id);
+      }
+
+      function authorizeClicked(id) {
+        google.script.run
+          .withSuccessHandler(function (url) {
+            if (url) {
+              window.open(url);
+            } else {
+              window.alert('This connection is already authorized (or has no interactive authorization step).');
+            }
+          })
+          .withFailureHandler(function (error) {
+            window.alert('Could not get an authorization URL: ' + (error.message || error));
+          })
+          .getConnectionAuthorizationUrl(id);
+      }
+
+      function shareClicked(id) {
+        var passphrase = window.prompt(
+          "Choose a passphrase. Tell your teammate what it is separately (e.g. out loud) - don't send it alongside the exported blob."
+        );
+        if (!passphrase) {
+          return;
+        }
+        google.script.run
+          .withSuccessHandler(function (blob) {
+            window.prompt('Copy this and send it to your teammate:', blob);
+          })
+          .withFailureHandler(function (error) {
+            window.alert('Could not share secret: ' + (error.message || error));
+          })
+          .shareConnectionSecret(id, passphrase);
+      }
+
+      function importClicked(id) {
+        var blob = window.prompt('Paste the shared secret blob:');
+        if (!blob) {
+          return;
+        }
+        var passphrase = window.prompt('Enter the passphrase your teammate gave you:');
+        if (!passphrase) {
+          return;
+        }
+        google.script.run
+          .withSuccessHandler(function () {
+            window.alert('Secret imported successfully.');
+          })
+          .withFailureHandler(function (error) {
+            window.alert('Could not import secret: ' + (error.message || error));
+          })
+          .importConnectionSecret(id, blob, passphrase);
+      }
+
+      byId('addButton').addEventListener('click', startAdd);
+      byId('saveButton').addEventListener('click', saveClicked);
+      byId('cancelButton').addEventListener('click', cancelForm);
+      byId('authType').addEventListener('change', showAuthTypeFields);
+
+      refreshList();
+    </script>
+  </body>
+</html>

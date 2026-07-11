@@ -63,7 +63,7 @@ function createOAuth2Stub({ hasAccess = true, accessToken = 'fake-token' } = {})
       setClientSecret: () => service,
       setCallbackFunction: () => service,
       setScope: () => service,
-      setGrantType: () => service,
+      setGrantType: jest.fn(() => service),
       setPropertyStore: jest.fn(() => service),
       hasAccess: jest.fn(() => hasAccess),
       getAccessToken: jest.fn(() => accessToken),
@@ -84,10 +84,20 @@ function createOAuth2Stub({ hasAccess = true, accessToken = 'fake-token' } = {})
 }
 
 function createHtmlServiceStub() {
+  const makeOutput = (content) => {
+    const output = {
+      getContent: () => content,
+      setTitle: jest.fn(() => output),
+      setWidth: jest.fn(() => output),
+      setHeight: jest.fn(() => output),
+    };
+    return output;
+  };
   return {
-    createHtmlOutput: jest.fn((content) => ({ getContent: () => content })),
+    createHtmlOutput: jest.fn((content) => makeOutput(content)),
+    createHtmlOutputFromFile: jest.fn((filename) => makeOutput(`[file:${filename}]`)),
     createTemplate: jest.fn((html) => ({
-      evaluate: jest.fn(() => ({ getContent: () => html })),
+      evaluate: jest.fn(() => makeOutput(html)),
     })),
   };
 }

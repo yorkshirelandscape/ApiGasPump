@@ -1,6 +1,7 @@
 import { getDemoJobs } from '../demo/jobs.js';
 import { exportSecret, importSecret } from './api/auth/secretSharing.js';
 import { ApiService } from './api_service.js';
+import { showConnectionsSidebar } from './connections.js';
 
 // Demo/testbed only: this menu and the job list it runs against are
 // illustrative wiring for this library, not real API integrations. A
@@ -168,7 +169,9 @@ function onOpen() {
     .addSeparator()
     .addItem('Share secret...', 'shareSecretDemo')
     .addItem('Import secret...', 'importSecretDemo')
+    .addSeparator()
+    .addItem('Manage connections...', 'showConnectionsSidebar')
     .addToUi();
 }
 
-export { importSecretDemo, init, onOpen, refreshApiData, shareSecretDemo };
+export { importSecretDemo, init, onOpen, refreshApiData, shareSecretDemo, showConnectionsSidebar };

@@ -7,7 +7,8 @@ A generic, distributable Google Apps Script **Library** for authenticated API ac
 
 ## Architecture
 
-- **Auth strategies** (`src/server/api/auth/`) — `OAuth2Auth` and `HeaderAuth`, both implementing a common interface (`getHeaders()`, `hasAccess()`, `getAuthorizationUrl()`, `reset()`). Credential storage is configurable per instance (`propertyStore: 'user'|'script'`) — `OAuth2Auth` defaults to `'user'` (each person's consent grant is theirs alone), `HeaderAuth` defaults to `'script'` (a header secret is typically one value shared by whoever runs the script). `secretSharing.js` provides passphrase-based export/import for sharing a `HeaderAuth` secret between people without exposing it in plaintext — deliberately **not** available for OAuth2 tokens, since sharing someone's OAuth grant would let the recipient act as them.
+- **Auth strategies** (`src/server/api/auth/`) — `NoAuth`, `HeaderAuth`, and `OAuth2Auth`, all implementing a common interface (`getHeaders()`, `hasAccess()`, `getAuthorizationUrl()`, `reset()`). Credential storage is configurable per instance (`propertyStore: 'user'|'script'`) — `OAuth2Auth` defaults to `'user'` (each person's consent grant is theirs alone), `HeaderAuth` defaults to `'script'` (a header secret is typically one value shared by whoever runs the script). `secretSharing.js` provides passphrase-based export/import for sharing a `HeaderAuth` secret between people without exposing it in plaintext — deliberately **not** available for OAuth2 tokens, since sharing someone's OAuth grant would let the recipient act as them.
+- **Connections** (`src/server/connections/`, `src/server/connections.js`) — a persisted, user-configured `{ endpoint, auth }` pairing, managed via the **Manage connections...** sidebar (`src/sidebar/connections.html`). `connectionStore.js` persists connection configs; `buildAuth.js` turns a config into a live auth strategy instance, keyed by the connection's own id so re-authorizing (OAuth2) or re-entering a secret (header) only ever has to happen once per connection, however many queries end up using it. Queries themselves (the request shape, response flattening, destination named range) aren't built yet — see `PLAN.md`.
 - **`ApiClient`** (`src/server/api/ApiClient.js`) — the transport-agnostic fetch layer. `request()` makes a single call; `run(queryDef, variables)` executes a caller-supplied query descriptor with pagination support. No GraphQL- or REST-specific assumptions baked in.
 - **Query jobs** — a job is a plain descriptor (`{ id, client, queryDef, transform, destination }`) pairing an `ApiClient` with a response-shaping `transform` and a destination named range. `ApiService` (`src/server/api_service.js`) runs jobs and writes results, keyed per job so multiple named ranges coexist cleanly.
 
@@ -36,9 +37,30 @@ function importSecretDemo() {
 function authCallback(request) {
   return ApiGasPump.authCallback(request);
 }
+function showConnectionsSidebar() {
+  ApiGasPump.showConnectionsSidebar();
+}
+function listConnections() {
+  return ApiGasPump.listConnections();
+}
+function saveConnection(config) {
+  return ApiGasPump.saveConnection(config);
+}
+function deleteConnection(id) {
+  return ApiGasPump.deleteConnection(id);
+}
+function getConnectionAuthorizationUrl(id) {
+  return ApiGasPump.getConnectionAuthorizationUrl(id);
+}
+function shareConnectionSecret(id, passphrase) {
+  return ApiGasPump.shareConnectionSecret(id, passphrase);
+}
+function importConnectionSecret(id, blob, passphrase) {
+  return ApiGasPump.importConnectionSecret(id, blob, passphrase);
+}
 ```
 
-(`ApiGasPump` here is whatever identifier you gave the library when adding it — substitute accordingly.)
+(`ApiGasPump` here is whatever identifier you gave the library when adding it — substitute accordingly.) The `connections.html` sidebar's client-side JS calls these last six via `google.script.run`, which — like triggers and menu items — only resolves plain top-level function names in the *calling* project, so every one of them needs its own wrapper too, not just the ones you call directly.
 
 Your own project's manifest (`appsscript.json`) also needs its own explicit `oauthScopes` — Apps Script's automatic scope detection doesn't trace into library code, so without this the library's calls fail at runtime with `"You do not have permission to call ..."`, not at consent time:
 
@@ -51,6 +73,8 @@ Your own project's manifest (`appsscript.json`) also needs its own explicit `oau
 ```
 
 Once that's in place: reload the spreadsheet, open the **ApiGasPump Demo** menu, run **Guided setup...**, then **Refresh API data** to see it work end-to-end.
+
+**Manage connections...** opens a sidebar for configuring **Connections** — a reusable `{ endpoint, auth }` pair (no auth, a static header like an API key, or OAuth2), independent of any particular request against it. This is the first half of an API-Connector-style split between *connections* (this) and *queries* (a specific request + response shape + destination, not yet built — see `PLAN.md`). A connection's auth strategy is keyed by its own id, so authorizing an OAuth2 connection once (or setting a header secret once) is reused by everything that references that connection later, rather than re-authorizing per query.
 
 ## Developing ApiGasPump itself
 

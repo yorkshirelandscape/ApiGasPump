@@ -8,7 +8,12 @@ import viteExposeGasFunctions from './vite-plugins/gas-expose.js';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 
-const targets = [{ src: 'appsscript.json', dest: '.', rename: { stripBase: true } }];
+const targets = [
+  { src: 'appsscript.json', dest: '.', rename: { stripBase: true } },
+  // HtmlService requires sidebar templates as standalone .html files at
+  // the dist root (referenced by basename), not bundled into code.js.
+  { src: 'src/sidebar/connections.html', dest: '.', rename: { stripBase: true } },
+];
 
 export default defineConfig(() => ({
   plugins: [viteExposeGasFunctions(), viteStaticCopy({ targets })],

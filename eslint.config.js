@@ -14,7 +14,7 @@ const packageDir = fileURLToPath(new URL('.', import.meta.url));
 export default [
   eslintPlugin.configs.recommended,
   eslintPluginPrettierRecommended,
-  { ignores: ['dist/**', 'build/**', 'node_modules/**', 'package-lock.json'] },
+  { ignores: ['dist/**', 'build/**', 'node_modules/**', 'package-lock.json', '**/*.html'] },
   {
     files: ['**/*.js'],
     plugins: {
@@ -150,14 +150,6 @@ export default [
           packageDir: [packageDir],
         },
       ],
-    },
-  },
-  {
-    files: ['**/*.html'],
-    languageOptions: {
-      globals: {
-        ...globals.browser,
-      },
     },
   },
 ];
