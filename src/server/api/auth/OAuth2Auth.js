@@ -23,16 +23,20 @@ class OAuth2Auth {
    *   grantType: string,
    *   scopes?: string|string[],
    *   propertyStore?: 'user'|'script',
+   *   stores: {user: GoogleAppsScript.Properties.Properties, script: GoogleAppsScript.Properties.Properties},
    * }} auth propertyStore defaults to 'user' - each person's OAuth
    *   consent grant is theirs alone, so their token should be isolated
    *   from other editors of a shared script by default. Pass 'script'
    *   only if a single shared identity making all the calls is
-   *   actually what's wanted.
+   *   actually what's wanted. stores must be supplied by the caller
+   *   (ultimately the consuming project's own PropertiesService) - see
+   *   propertyStore.js for why this can't be resolved internally.
    */
   constructor(id, auth) {
     this.id = id;
     this.auth = auth;
     this.propertyStore = auth.propertyStore ?? 'user';
+    this.stores = auth.stores;
     this.service = OAuth2.createService(id)
       .setAuthorizationBaseUrl(auth.authEndpoint)
       .setTokenUrl(auth.tokenEndpoint)
@@ -41,7 +45,7 @@ class OAuth2Auth {
       .setCallbackFunction('authCallback')
       .setScope(auth.scopes)
       .setGrantType(auth.grantType)
-      .setPropertyStore(resolvePropertyStore(this.propertyStore));
+      .setPropertyStore(resolvePropertyStore(this.propertyStore, this.stores));
 
     OAuth2Auth.#registry.set(id, this);
   }

@@ -13,88 +13,98 @@ import {
   shareConnectionSecret,
   showConnectionsSidebar,
 } from '../src/server/connections.js';
-import { installGasStubs } from './gas-stubs.js';
+import { installGasStubs, makeStores } from './gas-stubs.js';
 
 describe('connections server functions', () => {
+  let stores;
+
   beforeEach(() => {
-    installGasStubs();
+    stores = makeStores(installGasStubs());
   });
 
   it('getConnectionAuthorizationUrl returns the OAuth2 consent URL for an oauth2 connection', () => {
-    saveConnection({
-      id: 'oauth-conn',
-      name: 'OAuth conn',
-
-      authType: 'oauth2',
-      oauth2: {
-        clientId: 'id',
-        clientSecret: 'secret',
-        authEndpoint: 'https://example.com/authorize',
-        tokenEndpoint: 'https://example.com/token',
+    saveConnection(
+      {
+        id: 'oauth-conn',
+        name: 'OAuth conn',
+        authType: 'oauth2',
+        oauth2: {
+          clientId: 'id',
+          clientSecret: 'secret',
+          authEndpoint: 'https://example.com/authorize',
+          tokenEndpoint: 'https://example.com/token',
+        },
       },
-    });
+      stores
+    );
 
-    expect(getConnectionAuthorizationUrl('oauth-conn')).toBe('https://example.com/authorize?service=oauth-conn');
+    expect(getConnectionAuthorizationUrl('oauth-conn', stores)).toBe(
+      'https://example.com/authorize?service=oauth-conn'
+    );
   });
 
   it('getConnectionAuthorizationUrl returns null for a non-interactive connection', () => {
-    saveConnection({ id: 'none-conn', name: 'None', authType: 'none' });
+    saveConnection({ id: 'none-conn', name: 'None', authType: 'none' }, stores);
 
-    expect(getConnectionAuthorizationUrl('none-conn')).toBeNull();
+    expect(getConnectionAuthorizationUrl('none-conn', stores)).toBeNull();
   });
 
   it('getConnectionAuthorizationUrl throws for an unknown connection id', () => {
-    expect(() => getConnectionAuthorizationUrl('missing')).toThrow(/No connection found/);
+    expect(() => getConnectionAuthorizationUrl('missing', stores)).toThrow(/No connection found/);
   });
 
   it("shareConnectionSecret exports the connection's stored header value, importable elsewhere", () => {
-    saveConnection({
-      id: 'header-conn',
-      name: 'Header conn',
+    saveConnection(
+      {
+        id: 'header-conn',
+        name: 'Header conn',
+        authType: 'header',
+        headerName: 'X-Api-Key',
+      },
+      stores
+    );
+    new HeaderAuth('header-conn', { headerName: 'X-Api-Key', headerValue: 'top-secret', stores });
 
-      authType: 'header',
-      headerName: 'X-Api-Key',
-    });
-    new HeaderAuth('header-conn', { headerName: 'X-Api-Key', headerValue: 'top-secret' });
+    const blob = shareConnectionSecret('header-conn', 'a passphrase', stores);
 
-    const blob = shareConnectionSecret('header-conn', 'a passphrase');
+    new HeaderAuth('header-conn', { headerName: 'X-Api-Key', stores }).reset();
+    importConnectionSecret('header-conn', blob, 'a passphrase', stores);
 
-    new HeaderAuth('header-conn', { headerName: 'X-Api-Key' }).reset();
-    importConnectionSecret('header-conn', blob, 'a passphrase');
-
-    expect(new HeaderAuth('header-conn', { headerName: 'X-Api-Key' }).getValue()).toBe('top-secret');
+    expect(new HeaderAuth('header-conn', { headerName: 'X-Api-Key', stores }).getValue()).toBe('top-secret');
   });
 
   it('shareConnectionSecret throws for a non-header connection', () => {
-    saveConnection({ id: 'none-conn', name: 'None', authType: 'none' });
+    saveConnection({ id: 'none-conn', name: 'None', authType: 'none' }, stores);
 
-    expect(() => shareConnectionSecret('none-conn', 'pass')).toThrow(/not a header-auth connection/);
+    expect(() => shareConnectionSecret('none-conn', 'pass', stores)).toThrow(/not a header-auth connection/);
   });
 
   it('shareConnectionSecret throws when no secret has been set yet', () => {
-    saveConnection({
-      id: 'header-conn-empty',
-      name: 'Header conn',
+    saveConnection(
+      {
+        id: 'header-conn-empty',
+        name: 'Header conn',
+        authType: 'header',
+        headerName: 'X-Api-Key',
+      },
+      stores
+    );
 
-      authType: 'header',
-      headerName: 'X-Api-Key',
-    });
-
-    expect(() => shareConnectionSecret('header-conn-empty', 'pass')).toThrow(/no secret set/);
+    expect(() => shareConnectionSecret('header-conn-empty', 'pass', stores)).toThrow(/no secret set/);
   });
 
   it('importConnectionSecret throws for a non-header connection', () => {
-    saveConnection({ id: 'none-conn', name: 'None', authType: 'none' });
+    saveConnection({ id: 'none-conn', name: 'None', authType: 'none' }, stores);
 
-    expect(() => importConnectionSecret('none-conn', 'blob', 'pass')).toThrow(/not a header-auth connection/);
+    expect(() => importConnectionSecret('none-conn', 'blob', 'pass', stores)).toThrow(/not a header-auth connection/);
   });
 
   it('deleteConnection removes it from the list', () => {
-    saveConnection({ id: 'to-delete', name: 'Gone soon', authType: 'none' });
+    saveConnection({ id: 'to-delete', name: 'Gone soon', authType: 'none' }, stores);
 
-    deleteConnection('to-delete');
+    deleteConnection('to-delete', stores);
 
-    expect(() => getConnectionAuthorizationUrl('to-delete')).toThrow(/No connection found/);
+    expect(() => getConnectionAuthorizationUrl('to-delete', stores)).toThrow(/No connection found/);
   });
 
   it('showConnectionsSidebar shows the connections.html file in a sidebar', () => {
@@ -105,56 +115,64 @@ describe('connections server functions', () => {
   });
 
   it("setConnectionSecret sets a header connection's value directly", () => {
-    saveConnection({
-      id: 'header-direct',
-      name: 'Header conn',
+    saveConnection(
+      {
+        id: 'header-direct',
+        name: 'Header conn',
+        authType: 'header',
+        headerName: 'X-Api-Key',
+      },
+      stores
+    );
 
-      authType: 'header',
-      headerName: 'X-Api-Key',
-    });
+    setConnectionSecret('header-direct', 'set-directly', stores);
 
-    setConnectionSecret('header-direct', 'set-directly');
-
-    expect(new HeaderAuth('header-direct', { headerName: 'X-Api-Key' }).getValue()).toBe('set-directly');
+    expect(new HeaderAuth('header-direct', { headerName: 'X-Api-Key', stores }).getValue()).toBe('set-directly');
   });
 
   it('setConnectionSecret throws for a non-header connection', () => {
-    saveConnection({ id: 'none-conn', name: 'None', authType: 'none' });
+    saveConnection({ id: 'none-conn', name: 'None', authType: 'none' }, stores);
 
-    expect(() => setConnectionSecret('none-conn', 'value')).toThrow(/not a header-auth connection/);
+    expect(() => setConnectionSecret('none-conn', 'value', stores)).toThrow(/not a header-auth connection/);
   });
 
   it('listConnections annotates each connection with a status summary', () => {
-    saveConnection({ id: 'none-conn', name: 'None', authType: 'none' });
-    saveConnection({
-      id: 'header-set',
-      name: 'Header set',
-
-      authType: 'header',
-      headerName: 'X-Api-Key',
-    });
-    setConnectionSecret('header-set', 'a-value');
-    saveConnection({
-      id: 'header-unset',
-      name: 'Header unset',
-
-      authType: 'header',
-      headerName: 'X-Api-Key',
-    });
-    saveConnection({
-      id: 'oauth-authorized',
-      name: 'OAuth',
-
-      authType: 'oauth2',
-      oauth2: {
-        clientId: 'id',
-        clientSecret: 'secret',
-        authEndpoint: 'https://example.com/authorize',
-        tokenEndpoint: 'https://example.com/token',
+    saveConnection({ id: 'none-conn', name: 'None', authType: 'none' }, stores);
+    saveConnection(
+      {
+        id: 'header-set',
+        name: 'Header set',
+        authType: 'header',
+        headerName: 'X-Api-Key',
       },
-    });
+      stores
+    );
+    setConnectionSecret('header-set', 'a-value', stores);
+    saveConnection(
+      {
+        id: 'header-unset',
+        name: 'Header unset',
+        authType: 'header',
+        headerName: 'X-Api-Key',
+      },
+      stores
+    );
+    saveConnection(
+      {
+        id: 'oauth-authorized',
+        name: 'OAuth',
+        authType: 'oauth2',
+        oauth2: {
+          clientId: 'id',
+          clientSecret: 'secret',
+          authEndpoint: 'https://example.com/authorize',
+          tokenEndpoint: 'https://example.com/token',
+        },
+      },
+      stores
+    );
 
-    const byId = Object.fromEntries(listConnections().map((c) => [c.id, c.status]));
+    const byId = Object.fromEntries(listConnections(stores).map((c) => [c.id, c.status]));
 
     expect(byId['none-conn']).toEqual({});
     expect(byId['header-set']).toEqual({ hasSecret: true });
@@ -163,18 +181,21 @@ describe('connections server functions', () => {
   });
 
   it('listConnections keeps every connection even if one status check throws', () => {
-    saveConnection({
-      id: 'oauth-broken',
-      name: 'Broken',
-      authType: 'oauth2',
-      oauth2: {
-        clientId: 'id',
-        clientSecret: 'secret',
-        authEndpoint: 'https://example.com/authorize',
-        tokenEndpoint: 'https://example.com/token',
+    saveConnection(
+      {
+        id: 'oauth-broken',
+        name: 'Broken',
+        authType: 'oauth2',
+        oauth2: {
+          clientId: 'id',
+          clientSecret: 'secret',
+          authEndpoint: 'https://example.com/authorize',
+          tokenEndpoint: 'https://example.com/token',
+        },
       },
-    });
-    saveConnection({ id: 'none-ok', name: 'Fine', authType: 'none' });
+      stores
+    );
+    saveConnection({ id: 'none-ok', name: 'Fine', authType: 'none' }, stores);
 
     const originalCreateService = globalThis.OAuth2.createService;
     globalThis.OAuth2.createService = jest.fn((name) => {
@@ -185,37 +206,37 @@ describe('connections server functions', () => {
       return service;
     });
 
-    const byId = Object.fromEntries(listConnections().map((c) => [c.id, c]));
+    const byId = Object.fromEntries(listConnections(stores).map((c) => [c.id, c]));
 
     expect(byId['oauth-broken'].status.error).toBe('boom');
     expect(byId['none-ok'].status).toEqual({});
   });
 
   it('saveConnection without an id assigns a fresh one, usable right away for follow-up calls', () => {
-    const saved = saveConnection({ name: 'New one', authType: 'none' });
+    const saved = saveConnection({ name: 'New one', authType: 'none' }, stores);
 
     expect(saved.id).toEqual(expect.any(String));
-    expect(getConnectionAuthorizationUrl(saved.id)).toBeNull();
+    expect(getConnectionAuthorizationUrl(saved.id, stores)).toBeNull();
   });
 
   it('getConnectionIdByName resolves a unique name to its id', () => {
-    const saved = saveConnection({ name: 'Findable', authType: 'none' });
+    const saved = saveConnection({ name: 'Findable', authType: 'none' }, stores);
 
-    expect(getConnectionIdByName('Findable')).toBe(saved.id);
+    expect(getConnectionIdByName('Findable', stores)).toBe(saved.id);
   });
 
   it('getConnectionIdByName throws when no connection has that name', () => {
-    expect(() => getConnectionIdByName('Does not exist')).toThrow(/No connection found with name/);
+    expect(() => getConnectionIdByName('Does not exist', stores)).toThrow(/No connection found with name/);
   });
 
   it('getConnectionIdByName throws when the name is ambiguous', () => {
-    saveConnection({ name: 'Duplicate', authType: 'none' });
-    saveConnection({ name: 'Duplicate', authType: 'none' });
+    saveConnection({ name: 'Duplicate', authType: 'none' }, stores);
+    saveConnection({ name: 'Duplicate', authType: 'none' }, stores);
 
-    expect(() => getConnectionIdByName('Duplicate')).toThrow(/Multiple connections are named/);
+    expect(() => getConnectionIdByName('Duplicate', stores)).toThrow(/Multiple connections are named/);
   });
 
-  it('getOAuth2CallbackUri returns the deterministic callback URL for this script', () => {
-    expect(getOAuth2CallbackUri()).toBe('https://script.google.com/macros/d/fake-script-id/usercallback');
+  it('getOAuth2CallbackUri builds the callback URL from the given script id', () => {
+    expect(getOAuth2CallbackUri('my-script-id')).toBe('https://script.google.com/macros/d/my-script-id/usercallback');
   });
 });

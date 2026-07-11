@@ -5,12 +5,9 @@ import {
   listConnections as listConnectionConfigs,
   saveConnection,
 } from './connections/connectionStore.js';
-import { Utils } from './utils.js';
 
-const utils = new Utils();
-
-function findConnection(id) {
-  const connection = listConnectionConfigs().find((c) => c.id === id);
+function findConnection(id, stores) {
+  const connection = listConnectionConfigs(stores).find((c) => c.id === id);
   if (!connection) {
     throw new Error(`No connection found with id "${id}".`);
   }
@@ -19,6 +16,7 @@ function findConnection(id) {
 
 /**
  * @param {object} connection A connection config.
+ * @param {{user: GoogleAppsScript.Properties.Properties, script: GoogleAppsScript.Properties.Properties}} stores
  * @returns {object} A small status summary for display - {} for a
  *   no-auth connection, {hasSecret} for header-auth, {authorized} for
  *   OAuth2. Never throws - a broken/unreachable OAuth2 service (or any
@@ -26,13 +24,13 @@ function findConnection(id) {
  *   whole list down with it; {error} is returned instead so the caller
  *   can still show every other connection.
  */
-function computeStatus(connection) {
+function computeStatus(connection, stores) {
   try {
     if (connection.authType === 'header') {
-      return { hasSecret: Boolean(buildAuth(connection).getValue()) };
+      return { hasSecret: Boolean(buildAuth(connection, stores).getValue()) };
     }
     if (connection.authType === 'oauth2') {
-      return { authorized: buildAuth(connection).hasAccess() };
+      return { authorized: buildAuth(connection, stores).hasAccess() };
     }
     return {};
   } catch (e) {
@@ -42,11 +40,17 @@ function computeStatus(connection) {
 }
 
 /**
+ * @param {{user: GoogleAppsScript.Properties.Properties, script: GoogleAppsScript.Properties.Properties}} stores
+ *   Must come from the consuming project's own PropertiesService calls -
+ *   library code can't obtain these itself (see propertyStore.js).
  * @returns {Array<object>} All persisted connection configs, each
  *   annotated with a `status` summary (see computeStatus).
  */
-function listConnections() {
-  return listConnectionConfigs().map((connection) => ({ ...connection, status: computeStatus(connection) }));
+function listConnections(stores) {
+  return listConnectionConfigs(stores).map((connection) => ({
+    ...connection,
+    status: computeStatus(connection, stores),
+  }));
 }
 
 /**
@@ -57,13 +61,14 @@ function listConnections() {
  * non-secret settings.
  * @param {string} id
  * @param {string} value
+ * @param {{user: GoogleAppsScript.Properties.Properties, script: GoogleAppsScript.Properties.Properties}} stores
  */
-function setConnectionSecret(id, value) {
-  const connection = findConnection(id);
+function setConnectionSecret(id, value, stores) {
+  const connection = findConnection(id, stores);
   if (connection.authType !== 'header') {
     throw new Error(`Connection "${id}" is not a header-auth connection.`);
   }
-  buildAuth(connection).setValue(value);
+  buildAuth(connection, stores).setValue(value);
 }
 
 /**
@@ -71,10 +76,11 @@ function setConnectionSecret(id, value) {
  * unique) name - for code that needs to reference a connection (e.g. a
  * future query definition) without hardcoding its opaque id.
  * @param {string} name
+ * @param {{user: GoogleAppsScript.Properties.Properties, script: GoogleAppsScript.Properties.Properties}} stores
  * @returns {string} The matching connection's id.
  */
-function getConnectionIdByName(name) {
-  const matches = listConnectionConfigs().filter((c) => c.name === name);
+function getConnectionIdByName(name, stores) {
+  const matches = listConnectionConfigs(stores).filter((c) => c.name === name);
   if (matches.length === 0) {
     throw new Error(`No connection found with name "${name}".`);
   }
@@ -88,23 +94,27 @@ function getConnectionIdByName(name) {
 
 /**
  * @param {string} id
+ * @param {{user: GoogleAppsScript.Properties.Properties, script: GoogleAppsScript.Properties.Properties}} stores
  * @returns {?string} The OAuth2 consent URL for this connection, or null
  *   if it's not an OAuth2 connection (or is already authorized).
  */
-function getConnectionAuthorizationUrl(id) {
-  return buildAuth(findConnection(id)).getAuthorizationUrl();
+function getConnectionAuthorizationUrl(id, stores) {
+  return buildAuth(findConnection(id, stores), stores).getAuthorizationUrl();
 }
 
 /**
  * The redirect/callback URL an OAuth2 provider needs registered against
  * a client ID before it'll issue one - most providers require this at
  * app-registration time, before the user even has credentials to enter
- * into a Connection's form. Deterministic from this script's own id, so
- * there's nothing for the user to compute or guess.
+ * into a Connection's form. Built from the caller's own script id
+ * rather than calling ScriptApp.getScriptId() here - library code's
+ * ScriptApp calls aren't reliably scoped to the consuming project (the
+ * same class of issue as PropertiesService - see propertyStore.js).
+ * @param {string} scriptId The consuming project's own ScriptApp.getScriptId().
  * @returns {string}
  */
-function getOAuth2CallbackUri() {
-  return utils.getCallbackUri();
+function getOAuth2CallbackUri(scriptId) {
+  return `https://script.google.com/macros/d/${scriptId}/usercallback`;
 }
 
 /**
@@ -114,14 +124,15 @@ function getOAuth2CallbackUri() {
  * Tell them the passphrase separately - never alongside the blob.
  * @param {string} id
  * @param {string} passphrase
+ * @param {{user: GoogleAppsScript.Properties.Properties, script: GoogleAppsScript.Properties.Properties}} stores
  * @returns {string} The exported blob.
  */
-function shareConnectionSecret(id, passphrase) {
-  const connection = findConnection(id);
+function shareConnectionSecret(id, passphrase, stores) {
+  const connection = findConnection(id, stores);
   if (connection.authType !== 'header') {
     throw new Error(`Connection "${id}" is not a header-auth connection - nothing to share.`);
   }
-  const value = buildAuth(connection).getValue();
+  const value = buildAuth(connection, stores).getValue();
   if (!value) {
     throw new Error(`Connection "${id}" has no secret set yet - nothing to share.`);
   }
@@ -134,14 +145,15 @@ function shareConnectionSecret(id, passphrase) {
  * @param {string} id
  * @param {string} blob
  * @param {string} passphrase
+ * @param {{user: GoogleAppsScript.Properties.Properties, script: GoogleAppsScript.Properties.Properties}} stores
  */
-function importConnectionSecret(id, blob, passphrase) {
-  const connection = findConnection(id);
+function importConnectionSecret(id, blob, passphrase, stores) {
+  const connection = findConnection(id, stores);
   if (connection.authType !== 'header') {
     throw new Error(`Connection "${id}" is not a header-auth connection.`);
   }
   const value = importSecret(blob, passphrase);
-  buildAuth(connection).setValue(value);
+  buildAuth(connection, stores).setValue(value);
 }
 
 /**

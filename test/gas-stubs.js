@@ -205,4 +205,16 @@ function installGasStubs(overrides = {}) {
   return stubs;
 }
 
-export { installGasStubs };
+/**
+ * Builds the {user, script} Properties stores the library now requires
+ * every storage-touching call to receive explicitly (see
+ * src/server/api/auth/propertyStore.js for why) - convenience for
+ * tests, mirroring what a real consuming project's wrapper functions
+ * do via PropertiesService.getUserProperties()/getScriptProperties().
+ * @param {object} stubs The object returned by installGasStubs().
+ */
+function makeStores(stubs) {
+  return { user: stubs.PropertiesService.getUserProperties(), script: stubs.PropertiesService.getScriptProperties() };
+}
+
+export { installGasStubs, makeStores };

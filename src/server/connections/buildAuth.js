@@ -12,17 +12,21 @@ import { OAuth2Auth } from '../api/auth/OAuth2Auth.js';
  * @param {{id: string, authType: 'none'|'header'|'oauth2', headerName?: string, oauth2?: object, propertyStore?: 'user'|'script'}} config
  *   propertyStore, if omitted, falls back to each strategy's own default
  *   (HeaderAuth: 'script', OAuth2Auth: 'user') - see their JSDoc for why.
+ * @param {{user: GoogleAppsScript.Properties.Properties, script: GoogleAppsScript.Properties.Properties}} stores
+ *   Must come from the consuming project's own PropertiesService calls -
+ *   see propertyStore.js for why buildAuth can't obtain these itself.
  * @returns {{getHeaders: Function, hasAccess: Function, getAuthorizationUrl: Function, reset: Function}}
  */
-function buildAuth(config) {
+function buildAuth(config, stores) {
   switch (config.authType) {
     case 'header':
-      return new HeaderAuth(config.id, { headerName: config.headerName, propertyStore: config.propertyStore });
+      return new HeaderAuth(config.id, { headerName: config.headerName, propertyStore: config.propertyStore, stores });
     case 'oauth2':
       return new OAuth2Auth(config.id, {
         ...config.oauth2,
         grantType: 'authorization_code',
         propertyStore: config.propertyStore,
+        stores,
       });
     case 'none':
       return new NoAuth();

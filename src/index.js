@@ -10,14 +10,7 @@ import {
   setConnectionSecret,
   shareConnectionSecret,
 } from './server/connections.js';
-import {
-  importSecretDemo,
-  init,
-  onOpen,
-  refreshApiData,
-  shareSecretDemo,
-  showConnectionsSidebar,
-} from './server/menu.js';
+import { onOpen, showConnectionsSidebar } from './server/menu.js';
 
 export {
   authCallback,
@@ -26,14 +19,10 @@ export {
   getConnectionIdByName,
   getOAuth2CallbackUri,
   importConnectionSecret,
-  importSecretDemo,
-  init,
   listConnections,
   onOpen,
-  refreshApiData,
   saveConnection,
   setConnectionSecret,
   shareConnectionSecret,
-  shareSecretDemo,
   showConnectionsSidebar,
 };

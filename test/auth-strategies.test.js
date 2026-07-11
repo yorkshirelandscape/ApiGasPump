@@ -1,16 +1,18 @@
 import { jest } from '@jest/globals';
 
-import { installGasStubs } from './gas-stubs.js';
+import { installGasStubs, makeStores } from './gas-stubs.js';
 
 describe('OAuth2Auth', () => {
   let OAuth2Auth;
+  let stores;
 
   beforeEach(async () => {
     // OAuth2Auth keeps a static per-instance registry for callback
     // dispatch; reset the module each test so it starts empty instead
     // of accumulating instances registered by earlier tests.
     jest.resetModules();
-    installGasStubs({ oauth2: { hasAccess: true, accessToken: 'tok-123' } });
+    const stubs = installGasStubs({ oauth2: { hasAccess: true, accessToken: 'tok-123' } });
+    stores = makeStores(stubs);
     ({ OAuth2Auth } = await import('../src/server/api/auth/OAuth2Auth.js'));
   });
 
@@ -22,6 +24,7 @@ describe('OAuth2Auth', () => {
       tokenEndpoint: 'https://example.com/token',
       grantType: 'authorization_code',
       scopes: ['openid'],
+      stores,
     });
 
   it('getHeaders returns a Bearer token when authorized', () => {
@@ -30,7 +33,8 @@ describe('OAuth2Auth', () => {
 
   it('getHeaders throws when not authorized', async () => {
     jest.resetModules();
-    installGasStubs({ oauth2: { hasAccess: false } });
+    const stubs = installGasStubs({ oauth2: { hasAccess: false } });
+    stores = makeStores(stubs);
     ({ OAuth2Auth } = await import('../src/server/api/auth/OAuth2Auth.js'));
 
     expect(() => auth().getHeaders()).toThrow(/not authorized/);
@@ -56,20 +60,19 @@ describe('OAuth2Auth', () => {
   });
 
   it('handleCallback returns false when no registered service authorizes the request', () => {
-    installGasStubs({ oauth2: { hasAccess: false } });
+    const stubs = installGasStubs({ oauth2: { hasAccess: false } });
+    stores = makeStores(stubs);
     // No instance constructed with the fresh stubs -> empty registry.
     expect(OAuth2Auth.handleCallback({ parameter: {} })).toBe(false);
   });
 
   it('defaults to UserProperties for token storage, isolating it from other editors', () => {
-    const propertiesService = global.PropertiesService;
     const instance = auth();
 
-    expect(instance.service.setPropertyStore).toHaveBeenCalledWith(propertiesService.getUserProperties());
+    expect(instance.service.setPropertyStore).toHaveBeenCalledWith(stores.user);
   });
 
   it('uses ScriptProperties when propertyStore is explicitly set to "script"', () => {
-    const propertiesService = global.PropertiesService;
     const instance = new OAuth2Auth('oauth2-script-store-test', {
       clientId: 'id',
       clientSecret: 'secret',
@@ -77,41 +80,44 @@ describe('OAuth2Auth', () => {
       tokenEndpoint: 'https://example.com/token',
       grantType: 'authorization_code',
       propertyStore: 'script',
+      stores,
     });
 
-    expect(instance.service.setPropertyStore).toHaveBeenCalledWith(propertiesService.getScriptProperties());
+    expect(instance.service.setPropertyStore).toHaveBeenCalledWith(stores.script);
   });
 });
 
 describe('HeaderAuth', () => {
   let HeaderAuth;
+  let stores;
 
   beforeEach(async () => {
-    installGasStubs();
+    const stubs = installGasStubs();
+    stores = makeStores(stubs);
     ({ HeaderAuth } = await import('../src/server/api/auth/HeaderAuth.js'));
   });
 
   it('getHeaders returns the configured header name/value', () => {
-    const auth = new HeaderAuth('header-test', { headerName: 'X-Api-Key', headerValue: 'secret-value' });
+    const auth = new HeaderAuth('header-test', { headerName: 'X-Api-Key', headerValue: 'secret-value', stores });
 
     expect(auth.getHeaders()).toEqual({ 'X-Api-Key': 'secret-value' });
   });
 
   it('hasAccess is always true and getAuthorizationUrl is a no-op', () => {
-    const auth = new HeaderAuth('header-test', { headerName: 'X-Api-Key' });
+    const auth = new HeaderAuth('header-test', { headerName: 'X-Api-Key', stores });
 
     expect(auth.hasAccess()).toBe(true);
     expect(auth.getAuthorizationUrl()).toBeNull();
   });
 
   it('getHeaders throws when no value has been set', () => {
-    const auth = new HeaderAuth('header-test', { headerName: 'X-Api-Key' });
+    const auth = new HeaderAuth('header-test', { headerName: 'X-Api-Key', stores });
 
     expect(() => auth.getHeaders()).toThrow(/no header value set/);
   });
 
   it('reset clears the stored value', () => {
-    const auth = new HeaderAuth('header-test', { headerName: 'X-Api-Key', headerValue: 'secret-value' });
+    const auth = new HeaderAuth('header-test', { headerName: 'X-Api-Key', headerValue: 'secret-value', stores });
 
     auth.reset();
 
@@ -119,12 +125,10 @@ describe('HeaderAuth', () => {
   });
 
   it('defaults to ScriptProperties, since a header secret is typically shared', () => {
-    new HeaderAuth('header-store-test', { headerName: 'X-Api-Key', headerValue: 'shared-secret' });
+    new HeaderAuth('header-store-test', { headerName: 'X-Api-Key', headerValue: 'shared-secret', stores });
 
-    expect(global.PropertiesService.getScriptProperties().getProperty('HeaderAuth.header-store-test.value')).toBe(
-      'shared-secret'
-    );
-    expect(global.PropertiesService.getUserProperties().getProperty('HeaderAuth.header-store-test.value')).toBeNull();
+    expect(stores.script.getProperty('HeaderAuth.header-store-test.value')).toBe('shared-secret');
+    expect(stores.user.getProperty('HeaderAuth.header-store-test.value')).toBeNull();
   });
 
   it('isolates the value in UserProperties when propertyStore is "user"', () => {
@@ -132,14 +136,11 @@ describe('HeaderAuth', () => {
       headerName: 'X-Api-Key',
       headerValue: 'my-own-secret',
       propertyStore: 'user',
+      stores,
     });
 
-    expect(global.PropertiesService.getUserProperties().getProperty('HeaderAuth.header-user-store-test.value')).toBe(
-      'my-own-secret'
-    );
-    expect(
-      global.PropertiesService.getScriptProperties().getProperty('HeaderAuth.header-user-store-test.value')
-    ).toBeNull();
+    expect(stores.user.getProperty('HeaderAuth.header-user-store-test.value')).toBe('my-own-secret');
+    expect(stores.script.getProperty('HeaderAuth.header-user-store-test.value')).toBeNull();
     expect(auth.getValue()).toBe('my-own-secret');
   });
 });

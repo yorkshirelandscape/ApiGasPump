@@ -10,25 +10,29 @@ class HeaderAuth {
   /**
    * @param {string} id Unique identifier for this auth strategy instance;
    *   used to key the stored header value in the chosen property store.
-   * @param {{ headerName: string, headerValue?: string, propertyStore?: 'user'|'script' }} options
+   * @param {{ headerName: string, headerValue?: string, propertyStore?: 'user'|'script', stores: {user: GoogleAppsScript.Properties.Properties, script: GoogleAppsScript.Properties.Properties} }} options
    *   headerValue is optional at construction time; call setValue()
    *   separately if it isn't known yet. propertyStore defaults to
    *   'script' since a header secret is typically one value shared by
    *   everyone who runs the script, not something each user has their
    *   own copy of - use 'user' if each person should supply their own
-   *   (e.g. via the secret-sharing import flow) instead.
+   *   (e.g. via the secret-sharing import flow) instead. stores must be
+   *   supplied by the caller (ultimately the consuming project's own
+   *   PropertiesService.getUserProperties()/getScriptProperties()) -
+   *   see propertyStore.js for why this can't be resolved internally.
    */
-  constructor(id, { headerName, headerValue, propertyStore = 'script' } = {}) {
+  constructor(id, { headerName, headerValue, propertyStore = 'script', stores } = {}) {
     this.id = id;
     this.headerName = headerName;
     this.propertyStore = propertyStore;
+    this.stores = stores;
     if (headerValue !== undefined) {
       this.setValue(headerValue);
     }
   }
 
   #properties() {
-    return resolvePropertyStore(this.propertyStore);
+    return resolvePropertyStore(this.propertyStore, this.stores);
   }
 
   #propertyKey() {

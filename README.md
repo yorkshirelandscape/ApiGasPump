@@ -8,11 +8,11 @@ A generic, distributable Google Apps Script **Library** for authenticated API ac
 ## Architecture
 
 - **Auth strategies** (`src/server/api/auth/`) — `NoAuth`, `HeaderAuth`, and `OAuth2Auth`, all implementing a common interface (`getHeaders()`, `hasAccess()`, `getAuthorizationUrl()`, `reset()`). Credential storage is configurable per instance (`propertyStore: 'user'|'script'`) — `OAuth2Auth` defaults to `'user'` (each person's consent grant is theirs alone), `HeaderAuth` defaults to `'script'` (a header secret is typically one value shared by whoever runs the script). `secretSharing.js` provides passphrase-based export/import for sharing a `HeaderAuth` secret between people without exposing it in plaintext — deliberately **not** available for OAuth2 tokens, since sharing someone's OAuth grant would let the recipient act as them.
-- **Connections** (`src/server/connections/`, `src/server/connections.js`) — a persisted, user-configured **auth strategy only** (name + auth type + credentials), managed via the **Manage connections...** sidebar (`src/sidebar/connections.html`). Deliberately does **not** include an API endpoint URL — a single set of credentials (one OAuth2 registration, one API key) is often valid across multiple distinct endpoint URLs, so pinning one endpoint to a Connection would force duplicating the same auth config just to reach a second URL. The endpoint belongs to a Query instead (not built yet — see `PLAN.md`), which references a Connection by id. `connectionStore.js` persists connection configs; `buildAuth.js` turns a config into a live auth strategy instance, keyed by the connection's own id so re-authorizing (OAuth2) or re-entering a secret (header) only ever has to happen once per connection, however many queries end up using it. A connection's `id` is a server-generated UUID the user never sees or types — `saveConnection()` mints one automatically for a new connection; the only user-facing identifier is its editable, not-necessarily-unique `name` (`getConnectionIdByName()` resolves one to the other for code that needs it, throwing on no match or an ambiguous duplicate name). The sidebar exposes each header/OAuth2 connection's `propertyStore` choice directly (defaulting to the same per-strategy defaults as above), a direct "secret value" field for header connections (separate from the passphrase share/import flow — either works), and each connection's current status (secret set? authorized?) in the list. The sidebar also always shows this script's OAuth2 callback URL at the bottom (`getOAuth2CallbackUri()`, deterministic from `ScriptApp.getScriptId()`, with a Copy button), regardless of whether any OAuth2 connection is even being configured yet — most OAuth2 providers require registering a redirect URI *before* they'll issue a client ID/secret, so the user needs this value before they've necessarily gotten as far as adding a connection at all.
+- **Connections** (`src/server/connections/`, `src/server/connections.js`) — a persisted, user-configured **auth strategy only** (name + auth type + credentials), managed via the **Manage connections...** sidebar (`src/sidebar/connections.html`). Deliberately does **not** include an API endpoint URL — a single set of credentials (one OAuth2 registration, one API key) is often valid across multiple distinct endpoint URLs, so pinning one endpoint to a Connection would force duplicating the same auth config just to reach a second URL. The endpoint belongs to a Query instead (not built yet — see `PLAN.md`), which references a Connection by id. `connectionStore.js` persists connection configs; `buildAuth.js` turns a config into a live auth strategy instance, keyed by the connection's own id so re-authorizing (OAuth2) or re-entering a secret (header) only ever has to happen once per connection, however many queries end up using it. A connection's `id` is a server-generated UUID the user never sees or types — `saveConnection()` mints one automatically for a new connection; the only user-facing identifier is its editable, not-necessarily-unique `name` (`getConnectionIdByName()` resolves one to the other for code that needs it, throwing on no match or an ambiguous duplicate name). The sidebar exposes each header/OAuth2 connection's `propertyStore` choice directly (defaulting to the same per-strategy defaults as above), a direct "secret value" field for header connections (separate from the passphrase share/import flow — either works), and each connection's current status (secret set? authorized?) in the list. The sidebar also always shows this script's OAuth2 callback URL at the bottom (`getOAuth2CallbackUri(scriptId)`, built from the *consuming* project's own `ScriptApp.getScriptId()` - same scoping reasoning as `PropertiesService`, see below - with a Copy button), regardless of whether any OAuth2 connection is even being configured yet — most OAuth2 providers require registering a redirect URI *before* they'll issue a client ID/secret, so the user needs this value before they've necessarily gotten as far as adding a connection at all.
 - **`ApiClient`** (`src/server/api/ApiClient.js`) — the transport-agnostic fetch layer. `request()` makes a single call; `run(queryDef, variables)` executes a caller-supplied query descriptor with pagination support. No GraphQL- or REST-specific assumptions baked in.
 - **Query jobs** — a job is a plain descriptor (`{ id, client, queryDef, transform, destination }`) pairing an `ApiClient` with a response-shaping `transform` and a destination named range. `ApiService` (`src/server/api_service.js`) runs jobs and writes results, keyed per job so multiple named ranges coexist cleanly.
 
-This library ships no real API integrations — `src/demo/jobs.js` and `src/server/menu.js` are illustrative wiring against fabricated example endpoints, proving the library works end-to-end without baking any specific service's query/response shape into the library itself.
+This library ships no real API integrations — any real Warhorn/SMW/whatever-specific query or response logic belongs in a *consuming* project, never here.
 
 ## Using this as a Library
 
@@ -22,18 +22,6 @@ Add this project to your own Apps Script project via **Resources → Libraries**
 function onOpen() {
   ApiGasPump.onOpen();
 }
-function init() {
-  ApiGasPump.init();
-}
-function refreshApiData() {
-  ApiGasPump.refreshApiData();
-}
-function shareSecretDemo() {
-  ApiGasPump.shareSecretDemo();
-}
-function importSecretDemo() {
-  ApiGasPump.importSecretDemo();
-}
 function authCallback(request) {
   return ApiGasPump.authCallback(request);
 }
@@ -41,35 +29,43 @@ function showConnectionsSidebar() {
   ApiGasPump.showConnectionsSidebar();
 }
 function listConnections() {
-  return ApiGasPump.listConnections();
+  return ApiGasPump.listConnections(getPropertyStores_());
 }
 function saveConnection(config) {
-  return ApiGasPump.saveConnection(config);
+  return ApiGasPump.saveConnection(config, getPropertyStores_());
 }
 function deleteConnection(id) {
-  return ApiGasPump.deleteConnection(id);
+  return ApiGasPump.deleteConnection(id, getPropertyStores_());
 }
 function getConnectionAuthorizationUrl(id) {
-  return ApiGasPump.getConnectionAuthorizationUrl(id);
+  return ApiGasPump.getConnectionAuthorizationUrl(id, getPropertyStores_());
 }
 function shareConnectionSecret(id, passphrase) {
-  return ApiGasPump.shareConnectionSecret(id, passphrase);
+  return ApiGasPump.shareConnectionSecret(id, passphrase, getPropertyStores_());
 }
 function importConnectionSecret(id, blob, passphrase) {
-  return ApiGasPump.importConnectionSecret(id, blob, passphrase);
+  return ApiGasPump.importConnectionSecret(id, blob, passphrase, getPropertyStores_());
 }
 function setConnectionSecret(id, value) {
-  return ApiGasPump.setConnectionSecret(id, value);
+  return ApiGasPump.setConnectionSecret(id, value, getPropertyStores_());
 }
 function getOAuth2CallbackUri() {
-  return ApiGasPump.getOAuth2CallbackUri();
+  return ApiGasPump.getOAuth2CallbackUri(ScriptApp.getScriptId());
 }
 function getConnectionIdByName(name) {
-  return ApiGasPump.getConnectionIdByName(name);
+  return ApiGasPump.getConnectionIdByName(name, getPropertyStores_());
+}
+function getPropertyStores_() {
+  return {
+    user: PropertiesService.getUserProperties(),
+    script: PropertiesService.getScriptProperties(),
+  };
 }
 ```
 
-(`ApiGasPump` here is whatever identifier you gave the library when adding it — substitute accordingly.) The `connections.html` sidebar's client-side JS calls `showConnectionsSidebar` through `getOAuth2CallbackUri` via `google.script.run`, which — like triggers and menu items — only resolves plain top-level function names in the *calling* project, so every one of them needs its own wrapper too, not just the ones you call directly. `getConnectionIdByName` isn't used by the sidebar itself — it's there for your own code (e.g. a future query definition) to resolve a connection's opaque id from the name you gave it, without hardcoding or looking up the id by hand.
+(`ApiGasPump` here is whatever identifier you gave the library when adding it — substitute accordingly.) The `connections.html` sidebar's client-side JS calls most of these via `google.script.run`, which — like triggers and menu items — only resolves plain top-level function names in the *calling* project, so every one of them needs its own wrapper too, not just the ones you call directly. `getConnectionIdByName` isn't used by the sidebar itself — it's there for your own code (e.g. a query definition) to resolve a connection's opaque id from the name you gave it, without hardcoding or looking up the id by hand.
+
+**`getPropertyStores_()` is not boilerplate you can skip.** Apps Script scopes `PropertiesService` to whichever project's own code makes the call — since this library is itself a separate Apps Script project, if it called `PropertiesService.getScriptProperties()` internally, it would read and write *its own* properties, not yours, and every connection you configure would silently vanish into a store you can't see. Every function above that touches storage takes an explicit `{user, script}` Properties object *you* obtain and pass in, for exactly this reason - don't restructure these wrappers to omit it.
 
 Your own project's manifest (`appsscript.json`) also needs its own explicit `oauthScopes` — Apps Script's automatic scope detection doesn't trace into library code, so without this the library's calls fail at runtime with `"You do not have permission to call ..."`, not at consent time:
 
@@ -81,7 +77,7 @@ Your own project's manifest (`appsscript.json`) also needs its own explicit `oau
 ]
 ```
 
-Once that's in place: reload the spreadsheet, open the **ApiGasPump Demo** menu, run **Guided setup...**, then **Refresh API data** to see it work end-to-end.
+Once that's in place: reload the spreadsheet, open the **ApiGasPump** menu, run **Manage connections...** to get started.
 
 **Manage connections...** opens a sidebar for configuring **Connections** — a reusable `{ endpoint, auth }` pair (no auth, a static header like an API key, or OAuth2), independent of any particular request against it. This is the first half of an API-Connector-style split between *connections* (this) and *queries* (a specific request + response shape + destination, not yet built — see `PLAN.md`). A connection's auth strategy is keyed by its own id, so authorizing an OAuth2 connection once (or setting a header secret once) is reused by everything that references that connection later, rather than re-authorizing per query.
 

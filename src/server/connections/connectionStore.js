@@ -2,20 +2,27 @@ import { HeaderAuth } from '../api/auth/HeaderAuth.js';
 
 const STORAGE_KEY = 'ApiGasPump.connections';
 
-function loadAll() {
-  const raw = PropertiesService.getScriptProperties().getProperty(STORAGE_KEY);
+// Config metadata (as opposed to secret values) always lives in the
+// script-wide store, regardless of any individual connection's own
+// propertyStore choice (that choice only applies to secrets) - every
+// editor of a shared script should see the same set of connections.
+function loadAll(stores) {
+  const raw = stores.script.getProperty(STORAGE_KEY);
   return raw ? JSON.parse(raw) : [];
 }
 
-function saveAll(connections) {
-  PropertiesService.getScriptProperties().setProperty(STORAGE_KEY, JSON.stringify(connections));
+function saveAll(connections, stores) {
+  stores.script.setProperty(STORAGE_KEY, JSON.stringify(connections));
 }
 
 /**
+ * @param {{user: GoogleAppsScript.Properties.Properties, script: GoogleAppsScript.Properties.Properties}} stores
+ *   Must come from the consuming project's own PropertiesService calls -
+ *   library code can't obtain these itself (see propertyStore.js).
  * @returns {Array<object>} All persisted connection configs.
  */
-function listConnections() {
-  return loadAll();
+function listConnections(stores) {
+  return loadAll(stores);
 }
 
 /**
@@ -24,19 +31,20 @@ function listConnections() {
  * sidebar) never mint ids themselves, so a connection's id is purely
  * an internal identifier a user should never need to see or type.
  * @param {object} config
+ * @param {{user: GoogleAppsScript.Properties.Properties, script: GoogleAppsScript.Properties.Properties}} stores
  * @returns {object} The saved config, with its id (existing or freshly
  *   generated).
  */
-function saveConnection(config) {
+function saveConnection(config, stores) {
   const record = config.id ? config : { ...config, id: Utilities.getUuid() };
-  const connections = loadAll();
+  const connections = loadAll(stores);
   const index = connections.findIndex((c) => c.id === record.id);
   if (index === -1) {
     connections.push(record);
   } else {
     connections[index] = record;
   }
-  saveAll(connections);
+  saveAll(connections, stores);
   return record;
 }
 
@@ -46,14 +54,18 @@ function saveConnection(config) {
  * secret would be orphaned in the property store with no config left
  * pointing at it.
  * @param {string} id
+ * @param {{user: GoogleAppsScript.Properties.Properties, script: GoogleAppsScript.Properties.Properties}} stores
  */
-function deleteConnection(id) {
-  const connections = loadAll();
+function deleteConnection(id, stores) {
+  const connections = loadAll(stores);
   const target = connections.find((c) => c.id === id);
-  saveAll(connections.filter((c) => c.id !== id));
+  saveAll(
+    connections.filter((c) => c.id !== id),
+    stores
+  );
 
   if (target && target.authType === 'header') {
-    new HeaderAuth(id, { headerName: target.headerName, propertyStore: target.propertyStore }).reset();
+    new HeaderAuth(id, { headerName: target.headerName, propertyStore: target.propertyStore, stores }).reset();
   }
 }
 
