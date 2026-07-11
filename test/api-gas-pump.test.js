@@ -51,12 +51,30 @@ describe('createApiGasPump', () => {
     expect(stubs.ImportJSON.ImportJSONAdvanced).toHaveBeenCalled();
   });
 
-  it('exposes showConnectionsSidebar/showQueriesSidebar/onOpen/authCallback unbound (no stores/scriptId needed)', () => {
+  it('exposes showConnectionsSidebar/showQueriesSidebar/onOpen unbound (no stores/scriptId needed)', () => {
     pump.showConnectionsSidebar();
     pump.showQueriesSidebar();
     pump.onOpen();
 
     expect(stubs.SpreadsheetApp.getUi().showSidebar).toHaveBeenCalledTimes(2);
     expect(stubs.SpreadsheetApp.getUi().createMenu).toHaveBeenCalled();
+  });
+
+  it('binds stores for authCallback too, so it can reconstruct oauth2 connections before dispatching', () => {
+    pump.saveConnection({
+      id: 'oauth-conn',
+      name: 'Conn',
+      authType: 'oauth2',
+      oauth2: {
+        clientId: 'id',
+        clientSecret: 'secret',
+        authEndpoint: 'https://example.com/authorize',
+        tokenEndpoint: 'https://example.com/token',
+      },
+    });
+
+    const output = pump.authCallback({ parameter: {} });
+
+    expect(output.getContent()).toContain('Success');
   });
 });

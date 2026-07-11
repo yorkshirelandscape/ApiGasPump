@@ -1,4 +1,6 @@
 import { OAuth2Auth } from './api/auth/OAuth2Auth.js';
+import { buildAuth } from './connections/buildAuth.js';
+import { listConnections } from './connections/connectionStore.js';
 import { Utils } from './utils.js';
 
 const utils = new Utils();
@@ -143,10 +145,23 @@ class ApiService {
  * wrapper delegating here, since Apps Script's OAuth2 callback
  * dispatch (like triggers and menu items) only resolves plain
  * function names in the calling project itself.
+ *
+ * The execution that handles an OAuth2 redirect calls this as its
+ * first and only action - nothing else has constructed any
+ * connection's OAuth2Auth yet, so OAuth2Auth's dispatch registry
+ * starts empty. Reconstruct every OAuth2 connection's auth object
+ * first (registering it) so handleCallback has something to match
+ * the incoming request against - without this, every callback reports
+ * "Denied" regardless of whether authorization actually succeeded.
  * @param {!Object} request The callback request object.
+ * @param {{user: GoogleAppsScript.Properties.Properties, script: GoogleAppsScript.Properties.Properties}} stores
  * @returns {HtmlOutput} The HTML output to display to the user.
  */
-function authCallback(request) {
+function authCallback(request, stores) {
+  listConnections(stores)
+    .filter((connection) => connection.authType === 'oauth2')
+    .forEach((connection) => buildAuth(connection, stores));
+
   const isAuthorized = OAuth2Auth.handleCallback(request);
   return isAuthorized
     ? HtmlService.createHtmlOutput('Success! You can close this tab.')

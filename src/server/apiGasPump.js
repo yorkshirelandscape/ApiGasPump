@@ -64,7 +64,7 @@ function createApiGasPump(scriptProperties, userProperties, scriptId) {
     // Misc
     onOpen,
     refreshApiData: () => refreshApiData(stores, scriptId),
-    authCallback,
+    authCallback: (request) => authCallback(request, stores),
   };
 }
 
