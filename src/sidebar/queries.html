@@ -76,6 +76,7 @@
     <div id="list"></div>
     <button id="addButton" type="button">Add query...</button>
     <button id="runAllButton" type="button">Run all</button>
+    <button id="refreshButton" type="button">Refresh</button>
 
     <fieldset id="form" style="display: none">
       <legend id="formLegend">Add query</legend>
@@ -358,9 +359,20 @@
       }
 
       byId('addButton').addEventListener('click', startAdd);
+      byId('refreshButton').addEventListener('click', refreshAll);
       byId('runAllButton').addEventListener('click', runAllClicked);
       byId('saveButton').addEventListener('click', saveClicked);
       byId('cancelButton').addEventListener('click', cancelForm);
+
+      // Same reasoning as connections.html: nothing tells this sidebar
+      // when state changes elsewhere (e.g. authorizing a connection in
+      // the other sidebar), so re-fetch whenever this tab regains
+      // visibility rather than leaving it stale until manually refreshed.
+      document.addEventListener('visibilitychange', function () {
+        if (document.visibilityState === 'visible') {
+          refreshAll();
+        }
+      });
 
       refreshAll();
     </script>

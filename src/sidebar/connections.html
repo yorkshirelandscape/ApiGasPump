@@ -101,6 +101,7 @@
       <div id="globalError" class="error" style="display: none"></div>
       <div id="list"></div>
       <button id="addButton" type="button">Add connection...</button>
+      <button id="refreshButton" type="button">Refresh</button>
 
       <fieldset id="form" style="display: none">
         <legend id="formLegend">Add connection</legend>
@@ -482,9 +483,22 @@
       }
 
       byId('addButton').addEventListener('click', startAdd);
+      byId('refreshButton').addEventListener('click', refreshList);
       byId('saveButton').addEventListener('click', saveClicked);
       byId('cancelButton').addEventListener('click', cancelForm);
       byId('authType').addEventListener('change', onAuthTypeChanged);
+
+      // "Authorize..." opens the OAuth consent flow in a separate tab -
+      // nothing tells this sidebar when that flow completes, so the
+      // list would otherwise stay stale (still "Not authorized yet")
+      // until manually refreshed. Re-fetch whenever this tab regains
+      // visibility, which is exactly when the user comes back from
+      // finishing (or abandoning) that flow.
+      document.addEventListener('visibilitychange', function () {
+        if (document.visibilityState === 'visible') {
+          refreshList();
+        }
+      });
 
       // Deterministic from this script's own id - fetch once, on open,
       // regardless of whether an OAuth2 connection is even being added
