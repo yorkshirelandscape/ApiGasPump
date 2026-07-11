@@ -7,7 +7,7 @@ import { buildAuth } from '../connections/buildAuth.js';
  * @param {{id: string, connectionId: string, endpoint: string, method?: string, payload?: string, importJsonQuery?: string, importJsonOptions?: string[], destination: string}} query
  * @param {object} connection The connection config query.connectionId refers to.
  * @param {{user: GoogleAppsScript.Properties.Properties, script: GoogleAppsScript.Properties.Properties}} stores
- * @returns {{id: string, client: ImportJsonClient, queryDef: object, transform: Function, destination: string}}
+ * @returns {{id: string, name: string, client: ImportJsonClient, queryDef: object, transform: Function, destination: string}}
  */
 function buildJob(query, connection, stores) {
   const auth = buildAuth(connection, stores);
@@ -15,6 +15,7 @@ function buildJob(query, connection, stores) {
 
   return {
     id: query.id,
+    name: query.name,
     client,
     queryDef: {
       id: query.id,

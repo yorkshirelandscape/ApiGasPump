@@ -49,6 +49,7 @@ class ImportJsonClient {
       },
     };
     if (body !== null && body !== undefined) {
+      fetchOptions.contentType = fetchOptions.contentType || 'application/json';
       fetchOptions.payload = body;
     }
 

@@ -125,6 +125,7 @@ function createSpreadsheetAppStub() {
     ),
     setNamedRange: jest.fn((name, range) => namedRanges.set(name, range)),
     getActiveCell: jest.fn(() => createRangeStub()),
+    toast: jest.fn(),
   };
   const menu = {
     addItem: jest.fn(() => menu),

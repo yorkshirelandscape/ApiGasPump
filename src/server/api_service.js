@@ -115,6 +115,7 @@ class ApiService {
       );
     }
     utils.setDataRange(origin, rows, true);
+    SpreadsheetApp.getActiveSpreadsheet().toast(`Wrote to "${job.destination}".`, job.name || job.id);
   }
 
   /**

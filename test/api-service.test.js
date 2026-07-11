@@ -60,6 +60,10 @@ describe('ApiService', () => {
       expect(job.client.run).toHaveBeenCalledWith(job.queryDef, {});
       expect(job.transform).toHaveBeenCalled();
       expect(range.setValues).toHaveBeenCalledWith([['id'], [1]]);
+      expect(spreadsheetApp.getActiveSpreadsheet().toast).toHaveBeenCalledWith(
+        expect.stringContaining('DestA'),
+        'job-a'
+      );
     });
 
     it('shows the sidebar instead of running when not authorized', () => {

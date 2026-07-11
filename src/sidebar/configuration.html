@@ -779,12 +779,13 @@
           .deleteQuery(query.id);
       }
 
+      // Success is reported via the spreadsheet's own toast notification
+      // (ApiService.runJob calls SpreadsheetApp.toast()), not a modal
+      // alert here - only failures need surfacing in the sidebar itself.
       function runClicked(query) {
         clearGlobalError();
         google.script.run
-          .withSuccessHandler(function () {
-            window.alert('"' + (query.name || query.id) + '" ran successfully.');
-          })
+          .withSuccessHandler(function () {})
           .withFailureHandler(function (error) {
             showGlobalError('Running "' + (query.name || query.id) + '" failed: ' + (error.message || error));
           })
@@ -795,9 +796,7 @@
         clearGlobalError();
         google.script.run
           .withSuccessHandler(function (errors) {
-            if (errors.length === 0) {
-              window.alert('All queries ran successfully.');
-            } else {
+            if (errors.length > 0) {
               showGlobalError(
                 errors.length + ' quer' + (errors.length === 1 ? 'y' : 'ies') + ' failed - check the execution log.'
               );

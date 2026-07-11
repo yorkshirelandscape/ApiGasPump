@@ -51,12 +51,27 @@ describe('ImportJsonClient', () => {
         headers: { 'X-Default': 'default', Authorization: 'Bearer fake' },
         method: 'POST',
         muteHttpExceptions: true,
+        contentType: 'application/json',
         payload: '{"query":"{ x }"}',
       });
       expect(query).toBe('/data');
       expect(options).toBe('noHeaders');
       expect(includeFunc).toBe(importJson.includeXPath);
       expect(transformFunc).toBe(importJson.defaultTransform);
+    });
+
+    it('lets requestDefaults override the default JSON contentType for a body', () => {
+      const client = new ImportJsonClient({
+        id: 'test',
+        baseEndpoint: 'https://example.com/api',
+        auth: fakeAuth(),
+        requestDefaults: { contentType: 'application/x-www-form-urlencoded' },
+      });
+
+      client.request({ method: 'POST', body: 'a=1&b=2' });
+
+      const [, fetchOptions] = importJson.ImportJSONAdvanced.mock.calls[0];
+      expect(fetchOptions.contentType).toBe('application/x-www-form-urlencoded');
     });
 
     it('defaults to GET with no body when not specified', () => {
