@@ -68,9 +68,17 @@
         background: #f4f4f4;
         border-radius: 4px;
       }
-      .callback-uri input {
+      .callback-uri-row {
+        display: flex;
+        gap: 4px;
         margin-top: 4px;
+      }
+      .callback-uri-row input {
         font-family: monospace;
+        flex: 1;
+      }
+      .callback-uri-row button {
+        flex-shrink: 0;
       }
     </style>
   </head>
@@ -113,13 +121,6 @@
       </div>
 
       <div class="oauth2-fields">
-        <div class="callback-uri">
-          <div class="hint">
-            Before you can get a Client ID/secret, most OAuth2 providers make you register a callback URL first.
-            Use this one:
-          </div>
-          <input id="oauth2CallbackUri" type="text" readonly onclick="this.select()" />
-        </div>
         <label>Client ID<input id="oauth2ClientId" type="text" /></label>
         <label>Client secret<input id="oauth2ClientSecret" type="password" /></label>
         <label
@@ -139,6 +140,17 @@
       </div>
       <div id="formError" class="error"></div>
     </fieldset>
+
+    <div class="callback-uri">
+      <div class="hint">
+        This script's OAuth2 callback URL - you'll need to register it with any OAuth2 provider (e.g. Warhorn)
+        before it'll issue you a client ID/secret:
+      </div>
+      <div class="callback-uri-row">
+        <input id="oauth2CallbackUriFooter" type="text" readonly onclick="this.select()" />
+        <button type="button" onclick="copyToClipboard('oauth2CallbackUriFooter', this)">Copy</button>
+      </div>
+    </div>
 
     <script>
       var connections = [];
@@ -399,16 +411,51 @@
           .importConnectionSecret(id, blob, passphrase);
       }
 
+      function copyToClipboard(inputId, buttonEl) {
+        var input = byId(inputId);
+        var text = input.value;
+
+        function showCopied() {
+          var original = buttonEl.textContent;
+          buttonEl.textContent = 'Copied!';
+          setTimeout(function () {
+            buttonEl.textContent = original;
+          }, 1500);
+        }
+
+        function legacyCopy() {
+          input.select();
+          input.setSelectionRange(0, 99999);
+          try {
+            document.execCommand('copy');
+          } catch (e) {
+            // Best effort - the field is still selected for a manual copy.
+          }
+        }
+
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(showCopied, function () {
+            legacyCopy();
+            showCopied();
+          });
+        } else {
+          legacyCopy();
+          showCopied();
+        }
+      }
+
       byId('addButton').addEventListener('click', startAdd);
       byId('saveButton').addEventListener('click', saveClicked);
       byId('cancelButton').addEventListener('click', cancelForm);
       byId('authType').addEventListener('change', onAuthTypeChanged);
 
-      // Deterministic from this script's own id - fetch once and reuse
-      // for the whole sidebar session rather than re-fetching per form open.
+      // Deterministic from this script's own id - fetch once, on open,
+      // regardless of whether an OAuth2 connection is even being added
+      // yet, since the callback URL is needed before the user even has
+      // a client ID/secret to register.
       google.script.run
         .withSuccessHandler(function (uri) {
-          byId('oauth2CallbackUri').value = uri;
+          byId('oauth2CallbackUriFooter').value = uri;
         })
         .getOAuth2CallbackUri();
 
