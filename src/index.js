@@ -2,6 +2,7 @@ import { authCallback } from './server/api_service.js';
 import {
   deleteConnection,
   getConnectionAuthorizationUrl,
+  getConnectionIdByName,
   importConnectionSecret,
   listConnections,
   saveConnection,
@@ -21,6 +22,7 @@ export {
   authCallback,
   deleteConnection,
   getConnectionAuthorizationUrl,
+  getConnectionIdByName,
   importConnectionSecret,
   importSecretDemo,
   init,

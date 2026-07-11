@@ -12,27 +12,42 @@ describe('connectionStore', () => {
   });
 
   it('saveConnection inserts a new connection', () => {
-    const config = { id: 'conn-a', label: 'A', baseEndpoint: 'https://a.example.com', authType: 'none' };
+    const config = { id: 'conn-a', name: 'A', baseEndpoint: 'https://a.example.com', authType: 'none' };
 
     saveConnection(config);
 
     expect(listConnections()).toEqual([config]);
   });
 
-  it('saveConnection updates an existing connection by id, in place', () => {
-    saveConnection({ id: 'conn-a', label: 'A', baseEndpoint: 'https://a.example.com', authType: 'none' });
-    saveConnection({ id: 'conn-b', label: 'B', baseEndpoint: 'https://b.example.com', authType: 'none' });
+  it('saveConnection assigns a fresh UUID when no id is given, and returns it', () => {
+    const saved = saveConnection({ name: 'No id yet', baseEndpoint: 'https://a.example.com', authType: 'none' });
 
-    saveConnection({ id: 'conn-a', label: 'A2', baseEndpoint: 'https://a2.example.com', authType: 'none' });
+    expect(saved.id).toEqual(expect.any(String));
+    expect(saved.id).not.toBe('');
+    expect(listConnections()).toEqual([saved]);
+  });
+
+  it('saveConnection assigns a different id to each new connection', () => {
+    const first = saveConnection({ name: 'A', baseEndpoint: 'https://a.example.com', authType: 'none' });
+    const second = saveConnection({ name: 'B', baseEndpoint: 'https://b.example.com', authType: 'none' });
+
+    expect(first.id).not.toBe(second.id);
+  });
+
+  it('saveConnection updates an existing connection by id, in place', () => {
+    saveConnection({ id: 'conn-a', name: 'A', baseEndpoint: 'https://a.example.com', authType: 'none' });
+    saveConnection({ id: 'conn-b', name: 'B', baseEndpoint: 'https://b.example.com', authType: 'none' });
+
+    saveConnection({ id: 'conn-a', name: 'A2', baseEndpoint: 'https://a2.example.com', authType: 'none' });
 
     const list = listConnections();
     expect(list).toHaveLength(2);
-    expect(list.find((c) => c.id === 'conn-a').label).toBe('A2');
-    expect(list.find((c) => c.id === 'conn-b').label).toBe('B');
+    expect(list.find((c) => c.id === 'conn-a').name).toBe('A2');
+    expect(list.find((c) => c.id === 'conn-b').name).toBe('B');
   });
 
   it('deleteConnection removes the connection', () => {
-    saveConnection({ id: 'conn-a', label: 'A', baseEndpoint: 'https://a.example.com', authType: 'none' });
+    saveConnection({ id: 'conn-a', name: 'A', baseEndpoint: 'https://a.example.com', authType: 'none' });
 
     deleteConnection('conn-a');
 
@@ -42,7 +57,7 @@ describe('connectionStore', () => {
   it("deleteConnection clears a header-auth connection's stored secret", () => {
     saveConnection({
       id: 'conn-header',
-      label: 'Header conn',
+      name: 'Header conn',
       baseEndpoint: 'https://h.example.com',
       authType: 'header',
       headerName: 'X-Api-Key',
@@ -56,7 +71,7 @@ describe('connectionStore', () => {
   });
 
   it('deleteConnection on a non-header connection does not touch HeaderAuth storage', () => {
-    saveConnection({ id: 'conn-none', label: 'None', baseEndpoint: 'https://n.example.com', authType: 'none' });
+    saveConnection({ id: 'conn-none', name: 'None', baseEndpoint: 'https://n.example.com', authType: 'none' });
 
     expect(() => deleteConnection('conn-none')).not.toThrow();
   });
@@ -64,7 +79,7 @@ describe('connectionStore', () => {
   it('deleteConnection clears a user-store header secret from the user store, not the script store', () => {
     saveConnection({
       id: 'conn-header-user',
-      label: 'Header conn',
+      name: 'Header conn',
       baseEndpoint: 'https://h.example.com',
       authType: 'header',
       headerName: 'X-Api-Key',

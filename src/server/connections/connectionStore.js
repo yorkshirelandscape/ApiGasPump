@@ -19,20 +19,25 @@ function listConnections() {
 }
 
 /**
- * Inserts or updates (by id) a connection config.
+ * Inserts or updates (by id) a connection config. A config without an
+ * id is treated as new and assigned a fresh UUID - callers (the
+ * sidebar) never mint ids themselves, so a connection's id is purely
+ * an internal identifier a user should never need to see or type.
  * @param {object} config
- * @returns {object} The saved config.
+ * @returns {object} The saved config, with its id (existing or freshly
+ *   generated).
  */
 function saveConnection(config) {
+  const record = config.id ? config : { ...config, id: Utilities.getUuid() };
   const connections = loadAll();
-  const index = connections.findIndex((c) => c.id === config.id);
+  const index = connections.findIndex((c) => c.id === record.id);
   if (index === -1) {
-    connections.push(config);
+    connections.push(record);
   } else {
-    connections[index] = config;
+    connections[index] = record;
   }
   saveAll(connections);
-  return config;
+  return record;
 }
 
 /**

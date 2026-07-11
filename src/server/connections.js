@@ -56,6 +56,26 @@ function setConnectionSecret(id, value) {
 }
 
 /**
+ * Looks up a connection's id by its (user-editable, not-necessarily-
+ * unique) name - for code that needs to reference a connection (e.g. a
+ * future query definition) without hardcoding its opaque id.
+ * @param {string} name
+ * @returns {string} The matching connection's id.
+ */
+function getConnectionIdByName(name) {
+  const matches = listConnectionConfigs().filter((c) => c.name === name);
+  if (matches.length === 0) {
+    throw new Error(`No connection found with name "${name}".`);
+  }
+  if (matches.length > 1) {
+    throw new Error(
+      `Multiple connections are named "${name}" (ids: ${matches.map((c) => c.id).join(', ')}) - rename one, or reference by id directly.`
+    );
+  }
+  return matches[0].id;
+}
+
+/**
  * @param {string} id
  * @returns {?string} The OAuth2 consent URL for this connection, or null
  *   if it's not an OAuth2 connection (or is already authorized).
@@ -112,6 +132,7 @@ function showConnectionsSidebar() {
 export {
   deleteConnection,
   getConnectionAuthorizationUrl,
+  getConnectionIdByName,
   importConnectionSecret,
   listConnections,
   saveConnection,

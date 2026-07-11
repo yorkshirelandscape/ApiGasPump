@@ -71,8 +71,7 @@
 
     <fieldset id="form" style="display: none">
       <legend id="formLegend">Add connection</legend>
-      <label>Connection ID (unique, can't be changed later)<input id="id" type="text" /></label>
-      <label>Label<input id="label" type="text" /></label>
+      <label>Name<input id="name" type="text" /></label>
       <label>Base endpoint URL<input id="baseEndpoint" type="text" placeholder="https://api.example.com" /></label>
       <label>
         Auth type
@@ -161,7 +160,7 @@
               ? '<button data-action="share">Share secret...</button><button data-action="import">Import secret...</button>'
               : '');
 
-          div.querySelector('.label').textContent = connection.label || connection.id;
+          div.querySelector('.label').textContent = connection.name || '(unnamed connection)';
           div.querySelector('.meta').textContent =
             authLabel + ' · ' + connection.baseEndpoint + ' · ' + (connection.propertyStore || 'default') + ' storage';
           if (statusText) {
@@ -172,7 +171,7 @@
             startEdit(connection);
           });
           div.querySelector('[data-action="delete"]').addEventListener('click', function () {
-            deleteConnectionClicked(connection.id);
+            deleteConnectionClicked(connection);
           });
           var authorizeButton = div.querySelector('[data-action="authorize"]');
           if (authorizeButton) {
@@ -218,9 +217,7 @@
       }
 
       function resetForm() {
-        byId('id').value = '';
-        byId('id').disabled = false;
-        byId('label').value = '';
+        byId('name').value = '';
         byId('baseEndpoint').value = '';
         byId('authType').value = 'none';
         byId('propertyStore').value = 'script';
@@ -246,9 +243,7 @@
         editingId = connection.id;
         resetForm();
         byId('formLegend').textContent = 'Edit connection';
-        byId('id').value = connection.id;
-        byId('id').disabled = true;
-        byId('label').value = connection.label || '';
+        byId('name').value = connection.name || '';
         byId('baseEndpoint').value = connection.baseEndpoint || '';
         byId('authType').value = connection.authType;
         byId('propertyStore').value =
@@ -270,24 +265,16 @@
       }
 
       function saveClicked() {
-        var id = byId('id').value.trim();
         var authType = byId('authType').value;
 
-        if (!id) {
-          byId('formError').textContent = 'Connection ID is required.';
-          return;
-        }
-        if (!editingId && connections.some(function (c) { return c.id === id; })) {
-          byId('formError').textContent = 'A connection with this ID already exists.';
-          return;
-        }
-
         var config = {
-          id: id,
-          label: byId('label').value.trim(),
+          name: byId('name').value.trim(),
           baseEndpoint: byId('baseEndpoint').value.trim(),
           authType: authType,
         };
+        if (editingId) {
+          config.id = editingId;
+        }
 
         var secretValue = '';
         if (authType === 'header') {
@@ -307,7 +294,7 @@
 
         byId('formError').textContent = '';
         google.script.run
-          .withSuccessHandler(function () {
+          .withSuccessHandler(function (saved) {
             if (secretValue) {
               google.script.run
                 .withSuccessHandler(function () {
@@ -315,10 +302,11 @@
                   refreshList();
                 })
                 .withFailureHandler(function (error) {
-                  byId('formError').textContent = 'Connection saved, but setting the secret failed: ' + (error.message || error);
+                  byId('formError').textContent =
+                    'Connection saved, but setting the secret failed: ' + (error.message || error);
                   refreshList();
                 })
-                .setConnectionSecret(id, secretValue);
+                .setConnectionSecret(saved.id, secretValue);
             } else {
               cancelForm();
               refreshList();
@@ -330,11 +318,12 @@
           .saveConnection(config);
       }
 
-      function deleteConnectionClicked(id) {
-        if (!window.confirm('Delete connection "' + id + '"? This also clears any stored secret for it.')) {
+      function deleteConnectionClicked(connection) {
+        var name = connection.name || '(unnamed connection)';
+        if (!window.confirm('Delete connection "' + name + '"? This also clears any stored secret for it.')) {
           return;
         }
-        google.script.run.withSuccessHandler(refreshList).deleteConnection(id);
+        google.script.run.withSuccessHandler(refreshList).deleteConnection(connection.id);
       }
 
       function authorizeClicked(id) {

@@ -2,6 +2,7 @@ import { HeaderAuth } from '../src/server/api/auth/HeaderAuth.js';
 import {
   deleteConnection,
   getConnectionAuthorizationUrl,
+  getConnectionIdByName,
   importConnectionSecret,
   listConnections,
   saveConnection,
@@ -19,7 +20,7 @@ describe('connections server functions', () => {
   it('getConnectionAuthorizationUrl returns the OAuth2 consent URL for an oauth2 connection', () => {
     saveConnection({
       id: 'oauth-conn',
-      label: 'OAuth conn',
+      name: 'OAuth conn',
       baseEndpoint: 'https://example.com/api',
       authType: 'oauth2',
       oauth2: {
@@ -34,7 +35,7 @@ describe('connections server functions', () => {
   });
 
   it('getConnectionAuthorizationUrl returns null for a non-interactive connection', () => {
-    saveConnection({ id: 'none-conn', label: 'None', baseEndpoint: 'https://example.com', authType: 'none' });
+    saveConnection({ id: 'none-conn', name: 'None', baseEndpoint: 'https://example.com', authType: 'none' });
 
     expect(getConnectionAuthorizationUrl('none-conn')).toBeNull();
   });
@@ -46,7 +47,7 @@ describe('connections server functions', () => {
   it("shareConnectionSecret exports the connection's stored header value, importable elsewhere", () => {
     saveConnection({
       id: 'header-conn',
-      label: 'Header conn',
+      name: 'Header conn',
       baseEndpoint: 'https://example.com',
       authType: 'header',
       headerName: 'X-Api-Key',
@@ -62,7 +63,7 @@ describe('connections server functions', () => {
   });
 
   it('shareConnectionSecret throws for a non-header connection', () => {
-    saveConnection({ id: 'none-conn', label: 'None', baseEndpoint: 'https://example.com', authType: 'none' });
+    saveConnection({ id: 'none-conn', name: 'None', baseEndpoint: 'https://example.com', authType: 'none' });
 
     expect(() => shareConnectionSecret('none-conn', 'pass')).toThrow(/not a header-auth connection/);
   });
@@ -70,7 +71,7 @@ describe('connections server functions', () => {
   it('shareConnectionSecret throws when no secret has been set yet', () => {
     saveConnection({
       id: 'header-conn-empty',
-      label: 'Header conn',
+      name: 'Header conn',
       baseEndpoint: 'https://example.com',
       authType: 'header',
       headerName: 'X-Api-Key',
@@ -80,13 +81,13 @@ describe('connections server functions', () => {
   });
 
   it('importConnectionSecret throws for a non-header connection', () => {
-    saveConnection({ id: 'none-conn', label: 'None', baseEndpoint: 'https://example.com', authType: 'none' });
+    saveConnection({ id: 'none-conn', name: 'None', baseEndpoint: 'https://example.com', authType: 'none' });
 
     expect(() => importConnectionSecret('none-conn', 'blob', 'pass')).toThrow(/not a header-auth connection/);
   });
 
   it('deleteConnection removes it from the list', () => {
-    saveConnection({ id: 'to-delete', label: 'Gone soon', baseEndpoint: 'https://example.com', authType: 'none' });
+    saveConnection({ id: 'to-delete', name: 'Gone soon', baseEndpoint: 'https://example.com', authType: 'none' });
 
     deleteConnection('to-delete');
 
@@ -103,7 +104,7 @@ describe('connections server functions', () => {
   it("setConnectionSecret sets a header connection's value directly", () => {
     saveConnection({
       id: 'header-direct',
-      label: 'Header conn',
+      name: 'Header conn',
       baseEndpoint: 'https://example.com',
       authType: 'header',
       headerName: 'X-Api-Key',
@@ -115,16 +116,16 @@ describe('connections server functions', () => {
   });
 
   it('setConnectionSecret throws for a non-header connection', () => {
-    saveConnection({ id: 'none-conn', label: 'None', baseEndpoint: 'https://example.com', authType: 'none' });
+    saveConnection({ id: 'none-conn', name: 'None', baseEndpoint: 'https://example.com', authType: 'none' });
 
     expect(() => setConnectionSecret('none-conn', 'value')).toThrow(/not a header-auth connection/);
   });
 
   it('listConnections annotates each connection with a status summary', () => {
-    saveConnection({ id: 'none-conn', label: 'None', baseEndpoint: 'https://example.com', authType: 'none' });
+    saveConnection({ id: 'none-conn', name: 'None', baseEndpoint: 'https://example.com', authType: 'none' });
     saveConnection({
       id: 'header-set',
-      label: 'Header set',
+      name: 'Header set',
       baseEndpoint: 'https://example.com',
       authType: 'header',
       headerName: 'X-Api-Key',
@@ -132,14 +133,14 @@ describe('connections server functions', () => {
     setConnectionSecret('header-set', 'a-value');
     saveConnection({
       id: 'header-unset',
-      label: 'Header unset',
+      name: 'Header unset',
       baseEndpoint: 'https://example.com',
       authType: 'header',
       headerName: 'X-Api-Key',
     });
     saveConnection({
       id: 'oauth-authorized',
-      label: 'OAuth',
+      name: 'OAuth',
       baseEndpoint: 'https://example.com',
       authType: 'oauth2',
       oauth2: {
@@ -156,5 +157,29 @@ describe('connections server functions', () => {
     expect(byId['header-set']).toEqual({ hasSecret: true });
     expect(byId['header-unset']).toEqual({ hasSecret: false });
     expect(byId['oauth-authorized']).toEqual({ authorized: true });
+  });
+
+  it('saveConnection without an id assigns a fresh one, usable right away for follow-up calls', () => {
+    const saved = saveConnection({ name: 'New one', baseEndpoint: 'https://example.com', authType: 'none' });
+
+    expect(saved.id).toEqual(expect.any(String));
+    expect(getConnectionAuthorizationUrl(saved.id)).toBeNull();
+  });
+
+  it('getConnectionIdByName resolves a unique name to its id', () => {
+    const saved = saveConnection({ name: 'Findable', baseEndpoint: 'https://example.com', authType: 'none' });
+
+    expect(getConnectionIdByName('Findable')).toBe(saved.id);
+  });
+
+  it('getConnectionIdByName throws when no connection has that name', () => {
+    expect(() => getConnectionIdByName('Does not exist')).toThrow(/No connection found with name/);
+  });
+
+  it('getConnectionIdByName throws when the name is ambiguous', () => {
+    saveConnection({ name: 'Duplicate', baseEndpoint: 'https://a.example.com', authType: 'none' });
+    saveConnection({ name: 'Duplicate', baseEndpoint: 'https://b.example.com', authType: 'none' });
+
+    expect(() => getConnectionIdByName('Duplicate')).toThrow(/Multiple connections are named/);
   });
 });
