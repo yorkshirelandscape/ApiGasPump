@@ -9,9 +9,8 @@ import {
   saveConnection,
   setConnectionSecret,
   shareConnectionSecret,
-  showConnectionsSidebar,
 } from './connections.js';
-import { onOpen, refreshApiData } from './menu.js';
+import { onOpen, refreshApiData, showConfigurationSidebar } from './menu.js';
 import {
   deleteQuery,
   listConnectionsForPicker,
@@ -20,7 +19,6 @@ import {
   runQuery,
   saveQuery,
   setQueryOrigin,
-  showQueriesSidebar,
 } from './queries.js';
 
 /**
@@ -49,7 +47,6 @@ function createApiGasPump(scriptProperties, userProperties, scriptId) {
     setConnectionSecret: (id, value) => setConnectionSecret(id, value, stores),
     getConnectionIdByName: (name) => getConnectionIdByName(name, stores),
     getOAuth2CallbackUri: () => getOAuth2CallbackUri(scriptId),
-    showConnectionsSidebar,
 
     // Queries
     listQueries: () => listQueries(stores),
@@ -59,10 +56,10 @@ function createApiGasPump(scriptProperties, userProperties, scriptId) {
     runQuery: (id) => runQuery(id, stores, scriptId),
     runAllQueries: () => runAllQueries(stores, scriptId),
     listConnectionsForPicker: () => listConnectionsForPicker(stores),
-    showQueriesSidebar,
 
     // Misc
     onOpen,
+    showConfigurationSidebar,
     refreshApiData: () => refreshApiData(stores, scriptId),
     authCallback: (request) => authCallback(request, stores),
   };

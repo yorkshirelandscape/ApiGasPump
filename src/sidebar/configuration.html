@@ -1,0 +1,908 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <base target="_top" />
+    <style>
+      html,
+      body {
+        height: 100%;
+        margin: 0;
+      }
+      body {
+        display: flex;
+        flex-direction: column;
+        font-family: Arial, sans-serif;
+        font-size: 13px;
+      }
+      .main {
+        flex: 1 1 auto;
+        overflow-y: auto;
+        padding: 8px;
+      }
+      h2 {
+        font-size: 15px;
+        margin: 0 0 8px;
+      }
+      .tabs {
+        display: flex;
+        border-bottom: 1px solid #ccc;
+        margin-bottom: 6px;
+      }
+      .tab-button {
+        flex: 1;
+        padding: 8px;
+        border: none;
+        background: none;
+        cursor: pointer;
+        font-size: 13px;
+        border-bottom: 2px solid transparent;
+      }
+      .tab-button.active {
+        border-bottom-color: #4285f4;
+        font-weight: bold;
+      }
+      .connection,
+      .query {
+        border: 1px solid #ccc;
+        border-radius: 4px;
+        padding: 8px;
+        margin-bottom: 8px;
+      }
+      .connection .label,
+      .query .label {
+        font-weight: bold;
+      }
+      .connection .meta,
+      .query .meta {
+        color: #666;
+        font-size: 12px;
+        margin-bottom: 6px;
+      }
+      .connection button,
+      .query button {
+        margin-right: 4px;
+      }
+      .empty {
+        color: #666;
+        font-style: italic;
+      }
+      fieldset {
+        margin-top: 12px;
+      }
+      label {
+        display: block;
+        margin-top: 6px;
+      }
+      input,
+      select,
+      textarea {
+        width: 100%;
+        box-sizing: border-box;
+      }
+      textarea {
+        font-family: monospace;
+        min-height: 60px;
+      }
+      .error {
+        color: #b00020;
+        margin-top: 6px;
+      }
+      .oauth2-fields,
+      .header-fields,
+      .store-field {
+        display: none;
+      }
+      .hint {
+        font-weight: normal;
+        color: #666;
+        font-size: 12px;
+      }
+      .status {
+        font-size: 12px;
+      }
+      .options-group label {
+        display: inline-block;
+        width: auto;
+        margin-right: 10px;
+        font-weight: normal;
+      }
+      .options-group input {
+        width: auto;
+      }
+      .footer {
+        flex-shrink: 0;
+        border-top: 1px solid #ccc;
+        padding: 6px 8px;
+        background: #f4f4f4;
+      }
+      .callback-uri-row {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        margin-top: 4px;
+      }
+      .callback-uri-row code {
+        font-family: monospace;
+        flex: 1;
+        min-width: 0;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .callback-uri-row button {
+        flex-shrink: 0;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="main">
+      <h2>Configuration</h2>
+      <div id="globalError" class="error" style="display: none"></div>
+
+      <div class="tabs">
+        <button id="tab-connections" class="tab-button active" type="button">Connections</button>
+        <button id="tab-queries" class="tab-button" type="button">Queries</button>
+      </div>
+      <button id="refreshButton" type="button" style="margin-bottom: 8px">Refresh</button>
+
+      <div id="connections-tab">
+        <div id="conn-list"></div>
+        <button id="conn-addButton" type="button">Add connection</button>
+
+        <fieldset id="conn-form" style="display: none">
+          <legend id="conn-formLegend">Add connection</legend>
+          <label>Name<input id="conn-name" type="text" /></label>
+          <label>
+            Auth type
+            <select id="conn-authType">
+              <option value="none">None</option>
+              <option value="header">Static header</option>
+              <option value="oauth2">OAuth2</option>
+            </select>
+          </label>
+
+          <div class="store-field" id="conn-storeField">
+            <label>
+              Secret storage
+              <select id="conn-propertyStore">
+                <option value="script">Shared within file</option>
+                <option value="user">Private to you</option>
+              </select>
+            </label>
+          </div>
+
+          <div class="header-fields" id="conn-headerFields">
+            <label>Header name<input id="conn-headerName" type="text" placeholder="X-Api-Key" /></label>
+            <label
+              >Secret value <span class="hint">(blank = keep current)</span
+              ><input id="conn-headerSecretValue" type="password"
+            /></label>
+          </div>
+
+          <div class="oauth2-fields" id="conn-oauth2Fields">
+            <label>Client ID<input id="conn-oauth2ClientId" type="text" /></label>
+            <label>Client secret<input id="conn-oauth2ClientSecret" type="password" /></label>
+            <label
+              >Authorization endpoint <span class="hint">(browser login)</span
+              ><input id="conn-oauth2AuthEndpoint" type="text"
+            /></label>
+            <label
+              >Token endpoint <span class="hint">(token exchange)</span
+              ><input id="conn-oauth2TokenEndpoint" type="text"
+            /></label>
+            <label>Scopes (space-separated, optional)<input id="conn-oauth2Scopes" type="text" /></label>
+          </div>
+
+          <div style="margin-top: 10px">
+            <button id="conn-saveButton" type="button">Save</button>
+            <button id="conn-cancelButton" type="button">Cancel</button>
+          </div>
+          <div id="conn-formError" class="error"></div>
+        </fieldset>
+      </div>
+
+      <div id="queries-tab" style="display: none">
+        <div id="query-list"></div>
+        <button id="query-addButton" type="button">Add query</button>
+        <button id="query-runAllButton" type="button">Run all</button>
+
+        <fieldset id="query-form" style="display: none">
+          <legend id="query-formLegend">Add query</legend>
+          <label>Name<input id="query-name" type="text" /></label>
+          <label>
+            Connection
+            <select id="query-connectionId"></select>
+          </label>
+          <label>Endpoint URL<input id="query-endpoint" type="text" placeholder="https://api.example.com/graphql" /></label>
+          <label>
+            Method
+            <select id="query-method">
+              <option value="GET">GET</option>
+              <option value="POST">POST</option>
+              <option value="PUT">PUT</option>
+              <option value="PATCH">PATCH</option>
+              <option value="DELETE">DELETE</option>
+            </select>
+          </label>
+          <label>Payload <span class="hint">(request body, optional)</span><textarea id="query-payload"></textarea></label>
+          <label
+            >ImportJSON query <span class="hint">(comma-separated paths, "/" for everything)</span
+            ><input id="query-importJsonQuery" type="text" placeholder="/"
+          /></label>
+          <div class="options-group">
+            ImportJSON options
+            <div>
+              <label><input type="checkbox" id="query-opt-noInherit" value="noInherit" />noInherit</label>
+              <label><input type="checkbox" id="query-opt-noTruncate" value="noTruncate" />noTruncate</label>
+              <label><input type="checkbox" id="query-opt-rawHeaders" value="rawHeaders" />rawHeaders</label>
+              <label><input type="checkbox" id="query-opt-noHeaders" value="noHeaders" />noHeaders</label>
+              <label><input type="checkbox" id="query-opt-allHeaders" value="allHeaders" />allHeaders</label>
+              <label><input type="checkbox" id="query-opt-debugLocation" value="debugLocation" />debugLocation</label>
+            </div>
+          </div>
+          <label>Destination named range<input id="query-destination" type="text" placeholder="MyQueryData" /></label>
+
+          <div style="margin-top: 10px">
+            <button id="query-saveButton" type="button">Save</button>
+            <button id="query-cancelButton" type="button">Cancel</button>
+          </div>
+          <div id="query-formError" class="error"></div>
+        </fieldset>
+      </div>
+    </div>
+
+    <div class="footer">
+      <strong>OAuth2 Callback URL</strong>
+      <div class="callback-uri-row">
+        <code id="oauth2CallbackUriFooter"></code>
+        <button type="button" onclick="copyToClipboard('oauth2CallbackUriFooter', this)">Copy</button>
+      </div>
+    </div>
+
+    <script>
+      var connections = [];
+      var connectionsForPicker = [];
+      var editingConnectionId = null;
+      var editingQueryId = null;
+      var importJsonOptionKeys = ['noInherit', 'noTruncate', 'rawHeaders', 'noHeaders', 'allHeaders', 'debugLocation'];
+
+      function byId(id) {
+        return document.getElementById(id);
+      }
+
+      function showGlobalError(message) {
+        var el = byId('globalError');
+        el.textContent = message;
+        el.style.display = 'block';
+      }
+
+      function clearGlobalError() {
+        byId('globalError').style.display = 'none';
+      }
+
+      // ---- Tabs ----
+
+      function switchTab(tab) {
+        var isConnections = tab === 'connections';
+        byId('connections-tab').style.display = isConnections ? 'block' : 'none';
+        byId('queries-tab').style.display = isConnections ? 'none' : 'block';
+        byId('tab-connections').className = 'tab-button' + (isConnections ? ' active' : '');
+        byId('tab-queries').className = 'tab-button' + (isConnections ? '' : ' active');
+        if (isConnections) {
+          refreshConnections();
+        } else {
+          refreshQueriesTab();
+        }
+      }
+
+      // ---- Connections tab ----
+
+      function refreshConnections() {
+        google.script.run
+          .withSuccessHandler(function (list) {
+            clearGlobalError();
+            renderConnectionsList(list);
+          })
+          .withFailureHandler(function (error) {
+            showGlobalError('Could not load connections: ' + (error.message || error));
+          })
+          .listConnections();
+      }
+
+      function renderConnectionsList(list) {
+        connections = list;
+        var container = byId('conn-list');
+        container.innerHTML = '';
+
+        if (list.length === 0) {
+          container.innerHTML = '<div class="empty">No connections configured yet.</div>';
+          return;
+        }
+
+        list.forEach(function (connection) {
+          var div = document.createElement('div');
+          div.className = 'connection';
+
+          var authLabel = { none: 'No auth', header: 'Static header', oauth2: 'OAuth2' }[connection.authType];
+          var authorized = connection.status && connection.status.authorized;
+          var statusText = '';
+          if (connection.status && connection.status.error) {
+            statusText = 'Status unavailable';
+          } else if (connection.authType === 'header') {
+            statusText = connection.status && connection.status.hasSecret ? 'Secret set' : 'No secret set';
+          } else if (connection.authType === 'oauth2') {
+            statusText = authorized ? 'Authorized' : 'Not authorized yet';
+          }
+
+          div.innerHTML =
+            '<div class="label"></div>' +
+            '<div class="meta"></div>' +
+            (statusText ? '<div class="status"></div>' : '') +
+            '<button data-action="edit">Edit</button>' +
+            '<button data-action="delete">Delete</button>' +
+            (connection.authType === 'oauth2'
+              ? '<button data-action="authorize">' + (authorized ? 'Refresh' : 'Authorize') + '</button>'
+              : '') +
+            (connection.authType === 'header'
+              ? '<button data-action="share">Share secret</button><button data-action="import">Import secret</button>'
+              : '');
+
+          var storeLabel = { script: 'Shared within file', user: 'Private to you' }[connection.propertyStore];
+          var metaText = authLabel;
+          if (connection.authType !== 'none') {
+            metaText += ' · ' + (storeLabel || 'Default storage');
+          }
+
+          div.querySelector('.label').textContent = connection.name || '(unnamed connection)';
+          div.querySelector('.meta').textContent = metaText;
+          if (statusText) {
+            div.querySelector('.status').textContent = statusText;
+          }
+
+          div.querySelector('[data-action="edit"]').addEventListener('click', function () {
+            startEditConnection(connection);
+          });
+          div.querySelector('[data-action="delete"]').addEventListener('click', function () {
+            deleteConnectionClicked(connection);
+          });
+          var authorizeButton = div.querySelector('[data-action="authorize"]');
+          if (authorizeButton) {
+            authorizeButton.addEventListener('click', function () {
+              authorizeOrRefreshClicked(connection.id, authorizeButton);
+            });
+          }
+          var shareButton = div.querySelector('[data-action="share"]');
+          if (shareButton) {
+            shareButton.addEventListener('click', function () {
+              shareClicked(connection.id);
+            });
+          }
+          var importButton = div.querySelector('[data-action="import"]');
+          if (importButton) {
+            importButton.addEventListener('click', function () {
+              importClicked(connection.id);
+            });
+          }
+
+          container.appendChild(div);
+        });
+      }
+
+      function showAuthTypeFields() {
+        var authType = byId('conn-authType').value;
+        byId('conn-headerFields').style.display = authType === 'header' ? 'block' : 'none';
+        byId('conn-oauth2Fields').style.display = authType === 'oauth2' ? 'block' : 'none';
+        byId('conn-storeField').style.display = authType === 'none' ? 'none' : 'block';
+      }
+
+      // Only called on genuine user interaction with the authType select
+      // (not when startEditConnection sets .value programmatically), so
+      // it won't clobber a saved connection's actual propertyStore choice.
+      function onAuthTypeChanged() {
+        showAuthTypeFields();
+        var authType = byId('conn-authType').value;
+        if (authType === 'header') {
+          byId('conn-propertyStore').value = 'script';
+        } else if (authType === 'oauth2') {
+          byId('conn-propertyStore').value = 'user';
+        }
+      }
+
+      function resetConnectionForm() {
+        byId('conn-name').value = '';
+        byId('conn-authType').value = 'none';
+        byId('conn-propertyStore').value = 'script';
+        byId('conn-headerName').value = '';
+        byId('conn-headerSecretValue').value = '';
+        byId('conn-oauth2ClientId').value = '';
+        byId('conn-oauth2ClientSecret').value = '';
+        byId('conn-oauth2AuthEndpoint').value = '';
+        byId('conn-oauth2TokenEndpoint').value = '';
+        byId('conn-oauth2Scopes').value = '';
+        byId('conn-formError').textContent = '';
+        showAuthTypeFields();
+      }
+
+      function startAddConnection() {
+        editingConnectionId = null;
+        resetConnectionForm();
+        byId('conn-formLegend').textContent = 'Add connection';
+        byId('conn-form').style.display = 'block';
+      }
+
+      function startEditConnection(connection) {
+        editingConnectionId = connection.id;
+        resetConnectionForm();
+        byId('conn-formLegend').textContent = 'Edit connection';
+        byId('conn-name').value = connection.name || '';
+        byId('conn-authType').value = connection.authType;
+        byId('conn-propertyStore').value =
+          connection.propertyStore || (connection.authType === 'oauth2' ? 'user' : 'script');
+        byId('conn-headerName').value = connection.headerName || '';
+        if (connection.oauth2) {
+          byId('conn-oauth2ClientId').value = connection.oauth2.clientId || '';
+          byId('conn-oauth2ClientSecret').value = connection.oauth2.clientSecret || '';
+          byId('conn-oauth2AuthEndpoint').value = connection.oauth2.authEndpoint || '';
+          byId('conn-oauth2TokenEndpoint').value = connection.oauth2.tokenEndpoint || '';
+          byId('conn-oauth2Scopes').value = (connection.oauth2.scopes || []).join(' ');
+        }
+        showAuthTypeFields();
+        byId('conn-form').style.display = 'block';
+      }
+
+      function cancelConnectionForm() {
+        byId('conn-form').style.display = 'none';
+      }
+
+      function saveConnectionClicked() {
+        var authType = byId('conn-authType').value;
+
+        var config = {
+          name: byId('conn-name').value.trim(),
+          authType: authType,
+        };
+        if (editingConnectionId) {
+          config.id = editingConnectionId;
+        }
+
+        var secretValue = '';
+        if (authType === 'header') {
+          config.propertyStore = byId('conn-propertyStore').value;
+          config.headerName = byId('conn-headerName').value.trim();
+          secretValue = byId('conn-headerSecretValue').value;
+        } else if (authType === 'oauth2') {
+          config.propertyStore = byId('conn-propertyStore').value;
+          config.oauth2 = {
+            clientId: byId('conn-oauth2ClientId').value.trim(),
+            clientSecret: byId('conn-oauth2ClientSecret').value.trim(),
+            authEndpoint: byId('conn-oauth2AuthEndpoint').value.trim(),
+            tokenEndpoint: byId('conn-oauth2TokenEndpoint').value.trim(),
+            scopes: byId('conn-oauth2Scopes').value.trim() ? byId('conn-oauth2Scopes').value.trim().split(/\s+/) : [],
+          };
+        }
+
+        byId('conn-formError').textContent = '';
+        google.script.run
+          .withSuccessHandler(function (saved) {
+            if (secretValue) {
+              google.script.run
+                .withSuccessHandler(function () {
+                  cancelConnectionForm();
+                  refreshConnections();
+                })
+                .withFailureHandler(function (error) {
+                  byId('conn-formError').textContent =
+                    'Connection saved, but setting the secret failed: ' + (error.message || error);
+                  refreshConnections();
+                })
+                .setConnectionSecret(saved.id, secretValue);
+            } else {
+              cancelConnectionForm();
+              refreshConnections();
+            }
+          })
+          .withFailureHandler(function (error) {
+            byId('conn-formError').textContent = error.message || String(error);
+          })
+          .saveConnection(config);
+      }
+
+      function deleteConnectionClicked(connection) {
+        var name = connection.name || '(unnamed connection)';
+        if (!window.confirm('Delete connection "' + name + '"? This also clears any stored secret for it.')) {
+          return;
+        }
+        google.script.run
+          .withSuccessHandler(refreshConnections)
+          .withFailureHandler(function (error) {
+            showGlobalError('Could not delete connection: ' + (error.message || error));
+          })
+          .deleteConnection(connection.id);
+      }
+
+      // A single button doing double duty: "Authorize" opens the OAuth
+      // consent tab and immediately relabels itself "Refresh" (there's
+      // no way to know from here when - or whether - that tab actually
+      // finishes), since the next useful thing to do is check whether
+      // it worked. Already-authorized connections render straight into
+      // the "Refresh" state on load. Either way "Refresh" just re-fetches
+      // the whole list, which re-derives the real state from the server -
+      // if authorization didn't actually happen, the next render reverts
+      // this button back to "Authorize" on its own.
+      function authorizeOrRefreshClicked(id, buttonEl) {
+        if (buttonEl.textContent === 'Refresh') {
+          refreshConnections();
+          return;
+        }
+        google.script.run
+          .withSuccessHandler(function (url) {
+            if (url) {
+              window.open(url);
+              buttonEl.textContent = 'Refresh';
+            } else {
+              window.alert('This connection is already authorized (or has no interactive authorization step).');
+              buttonEl.textContent = 'Refresh';
+            }
+          })
+          .withFailureHandler(function (error) {
+            window.alert('Could not get an authorization URL: ' + (error.message || error));
+          })
+          .getConnectionAuthorizationUrl(id);
+      }
+
+      function shareClicked(id) {
+        var passphrase = window.prompt(
+          "Choose a passphrase. Tell your teammate what it is separately (e.g. out loud) - don't send it alongside the exported blob."
+        );
+        if (!passphrase) {
+          return;
+        }
+        google.script.run
+          .withSuccessHandler(function (blob) {
+            window.prompt('Copy this and send it to your teammate:', blob);
+          })
+          .withFailureHandler(function (error) {
+            window.alert('Could not share secret: ' + (error.message || error));
+          })
+          .shareConnectionSecret(id, passphrase);
+      }
+
+      function importClicked(id) {
+        var blob = window.prompt('Paste the shared secret blob:');
+        if (!blob) {
+          return;
+        }
+        var passphrase = window.prompt('Enter the passphrase your teammate gave you:');
+        if (!passphrase) {
+          return;
+        }
+        google.script.run
+          .withSuccessHandler(function () {
+            window.alert('Secret imported successfully.');
+          })
+          .withFailureHandler(function (error) {
+            window.alert('Could not import secret: ' + (error.message || error));
+          })
+          .importConnectionSecret(id, blob, passphrase);
+      }
+
+      // ---- Queries tab ----
+
+      function connectionName(connectionId) {
+        var match = connectionsForPicker.find(function (c) {
+          return c.id === connectionId;
+        });
+        return match ? match.name || '(unnamed connection)' : '(missing connection)';
+      }
+
+      function refreshQueriesTab() {
+        google.script.run
+          .withSuccessHandler(function (list) {
+            connectionsForPicker = list;
+            populateConnectionPicker();
+            loadQueries();
+          })
+          .withFailureHandler(function (error) {
+            showGlobalError('Could not load connections: ' + (error.message || error));
+          })
+          .listConnectionsForPicker();
+      }
+
+      function populateConnectionPicker() {
+        var select = byId('query-connectionId');
+        select.innerHTML = '';
+        connectionsForPicker.forEach(function (connection) {
+          var option = document.createElement('option');
+          option.value = connection.id;
+          option.textContent = connection.name || '(unnamed connection)';
+          select.appendChild(option);
+        });
+      }
+
+      function loadQueries() {
+        google.script.run
+          .withSuccessHandler(function (list) {
+            clearGlobalError();
+            renderQueriesList(list);
+          })
+          .withFailureHandler(function (error) {
+            showGlobalError('Could not load queries: ' + (error.message || error));
+          })
+          .listQueries();
+      }
+
+      function renderQueriesList(list) {
+        var container = byId('query-list');
+        container.innerHTML = '';
+
+        if (list.length === 0) {
+          container.innerHTML = '<div class="empty">No queries configured yet.</div>';
+          return;
+        }
+
+        list.forEach(function (query) {
+          var div = document.createElement('div');
+          div.className = 'query';
+
+          div.innerHTML =
+            '<div class="label"></div>' +
+            '<div class="meta"></div>' +
+            '<button data-action="run">Run</button>' +
+            '<button data-action="edit">Edit</button>' +
+            '<button data-action="delete">Delete</button>';
+
+          div.querySelector('.label').textContent = query.name || '(unnamed query)';
+          div.querySelector('.meta').textContent =
+            connectionName(query.connectionId) + ' · ' + query.method + ' ' + query.endpoint;
+
+          div.querySelector('[data-action="run"]').addEventListener('click', function () {
+            runClicked(query);
+          });
+          div.querySelector('[data-action="edit"]').addEventListener('click', function () {
+            startEditQuery(query);
+          });
+          div.querySelector('[data-action="delete"]').addEventListener('click', function () {
+            deleteQueryClicked(query);
+          });
+
+          container.appendChild(div);
+        });
+      }
+
+      function resetQueryForm() {
+        byId('query-name').value = '';
+        byId('query-endpoint').value = '';
+        byId('query-method').value = 'GET';
+        byId('query-payload').value = '';
+        byId('query-importJsonQuery').value = '/';
+        importJsonOptionKeys.forEach(function (key) {
+          byId('query-opt-' + key).checked = false;
+        });
+        byId('query-destination').value = '';
+        byId('query-formError').textContent = '';
+        if (connectionsForPicker.length > 0) {
+          byId('query-connectionId').value = connectionsForPicker[0].id;
+        }
+      }
+
+      function startAddQuery() {
+        if (connectionsForPicker.length === 0) {
+          showGlobalError('Add a connection first, on the Connections tab.');
+          return;
+        }
+        editingQueryId = null;
+        resetQueryForm();
+        byId('query-formLegend').textContent = 'Add query';
+        byId('query-form').style.display = 'block';
+      }
+
+      function startEditQuery(query) {
+        editingQueryId = query.id;
+        resetQueryForm();
+        byId('query-formLegend').textContent = 'Edit query';
+        byId('query-name').value = query.name || '';
+        byId('query-connectionId').value = query.connectionId;
+        byId('query-endpoint').value = query.endpoint || '';
+        byId('query-method').value = query.method || 'GET';
+        byId('query-payload').value = query.payload || '';
+        byId('query-importJsonQuery').value = query.importJsonQuery || '/';
+        (query.importJsonOptions || []).forEach(function (key) {
+          var checkbox = byId('query-opt-' + key);
+          if (checkbox) {
+            checkbox.checked = true;
+          }
+        });
+        byId('query-destination').value = query.destination || '';
+        byId('query-form').style.display = 'block';
+      }
+
+      function cancelQueryForm() {
+        byId('query-form').style.display = 'none';
+      }
+
+      function saveQueryClicked() {
+        var config = {
+          name: byId('query-name').value.trim(),
+          connectionId: byId('query-connectionId').value,
+          endpoint: byId('query-endpoint').value.trim(),
+          method: byId('query-method').value,
+          payload: byId('query-payload').value,
+          importJsonQuery: byId('query-importJsonQuery').value.trim() || '/',
+          importJsonOptions: importJsonOptionKeys.filter(function (key) {
+            return byId('query-opt-' + key).checked;
+          }),
+          destination: byId('query-destination').value.trim(),
+        };
+        if (editingQueryId) {
+          config.id = editingQueryId;
+        }
+
+        if (!config.destination) {
+          byId('query-formError').textContent = 'Destination named range is required.';
+          return;
+        }
+
+        byId('query-formError').textContent = '';
+        google.script.run
+          .withSuccessHandler(function (saved) {
+            google.script.run
+              .withSuccessHandler(function () {
+                cancelQueryForm();
+                loadQueries();
+              })
+              .withFailureHandler(function (error) {
+                byId('query-formError').textContent =
+                  'Query saved, but setting its destination failed: ' + (error.message || error);
+                loadQueries();
+              })
+              .setQueryOrigin(saved.id);
+          })
+          .withFailureHandler(function (error) {
+            byId('query-formError').textContent = error.message || String(error);
+          })
+          .saveQuery(config);
+      }
+
+      function deleteQueryClicked(query) {
+        var name = query.name || '(unnamed query)';
+        if (!window.confirm('Delete query "' + name + '"?')) {
+          return;
+        }
+        google.script.run
+          .withSuccessHandler(loadQueries)
+          .withFailureHandler(function (error) {
+            showGlobalError('Could not delete query: ' + (error.message || error));
+          })
+          .deleteQuery(query.id);
+      }
+
+      function runClicked(query) {
+        clearGlobalError();
+        google.script.run
+          .withSuccessHandler(function () {
+            window.alert('"' + (query.name || query.id) + '" ran successfully.');
+          })
+          .withFailureHandler(function (error) {
+            showGlobalError('Running "' + (query.name || query.id) + '" failed: ' + (error.message || error));
+          })
+          .runQuery(query.id);
+      }
+
+      function runAllClicked() {
+        clearGlobalError();
+        google.script.run
+          .withSuccessHandler(function (errors) {
+            if (errors.length === 0) {
+              window.alert('All queries ran successfully.');
+            } else {
+              showGlobalError(
+                errors.length + ' quer' + (errors.length === 1 ? 'y' : 'ies') + ' failed - check the execution log.'
+              );
+            }
+          })
+          .withFailureHandler(function (error) {
+            showGlobalError('Could not run queries: ' + (error.message || error));
+          })
+          .runAllQueries();
+      }
+
+      // ---- Shared ----
+
+      function copyToClipboard(elementId, buttonEl) {
+        var el = byId(elementId);
+        var text = 'value' in el ? el.value : el.textContent;
+
+        function showCopied() {
+          var original = buttonEl.textContent;
+          buttonEl.textContent = 'Copied!';
+          setTimeout(function () {
+            buttonEl.textContent = original;
+          }, 1500);
+        }
+
+        function legacyCopy() {
+          if ('select' in el) {
+            el.select();
+            el.setSelectionRange(0, 99999);
+          } else {
+            var range = document.createRange();
+            range.selectNodeContents(el);
+            var selection = window.getSelection();
+            selection.removeAllRanges();
+            selection.addRange(range);
+          }
+          try {
+            document.execCommand('copy');
+          } catch (e) {
+            // Best effort - the text is still selected for a manual copy.
+          }
+        }
+
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(showCopied, function () {
+            legacyCopy();
+            showCopied();
+          });
+        } else {
+          legacyCopy();
+          showCopied();
+        }
+      }
+
+      function refreshAll() {
+        refreshConnections();
+        refreshQueriesTab();
+      }
+
+      byId('tab-connections').addEventListener('click', function () {
+        switchTab('connections');
+      });
+      byId('tab-queries').addEventListener('click', function () {
+        switchTab('queries');
+      });
+      byId('refreshButton').addEventListener('click', refreshAll);
+
+      byId('conn-addButton').addEventListener('click', startAddConnection);
+      byId('conn-saveButton').addEventListener('click', saveConnectionClicked);
+      byId('conn-cancelButton').addEventListener('click', cancelConnectionForm);
+      byId('conn-authType').addEventListener('change', onAuthTypeChanged);
+
+      byId('query-addButton').addEventListener('click', startAddQuery);
+      byId('query-runAllButton').addEventListener('click', runAllClicked);
+      byId('query-saveButton').addEventListener('click', saveQueryClicked);
+      byId('query-cancelButton').addEventListener('click', cancelQueryForm);
+
+      // "Authorize" opens the OAuth consent flow in a separate tab, and
+      // other state can change while this sidebar isn't the focused tab
+      // (e.g. authorizing a connection, then coming back) - refresh
+      // everything whenever this sidebar regains visibility.
+      document.addEventListener('visibilitychange', function () {
+        if (document.visibilityState === 'visible') {
+          refreshAll();
+        }
+      });
+
+      // Deterministic from this script's own id - fetch once, on open,
+      // regardless of whether an OAuth2 connection is even being added
+      // yet, since the callback URL is needed before the user even has
+      // a client ID/secret to register.
+      google.script.run
+        .withSuccessHandler(function (uri) {
+          var el = byId('oauth2CallbackUriFooter');
+          el.textContent = uri;
+          el.title = uri;
+        })
+        .withFailureHandler(function (error) {
+          byId('oauth2CallbackUriFooter').textContent = '(unavailable)';
+          showGlobalError(
+            'Could not load the OAuth2 callback URL: ' +
+              (error.message || error) +
+              ' - if you just added this to your consuming project, make sure it has a getOAuth2CallbackUri() wrapper (see README).'
+          );
+        })
+        .getOAuth2CallbackUri();
+
+      refreshAll();
+    </script>
+  </body>
+</html>

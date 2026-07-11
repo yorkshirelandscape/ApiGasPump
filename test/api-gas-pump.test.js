@@ -51,12 +51,11 @@ describe('createApiGasPump', () => {
     expect(stubs.ImportJSON.ImportJSONAdvanced).toHaveBeenCalled();
   });
 
-  it('exposes showConnectionsSidebar/showQueriesSidebar/onOpen unbound (no stores/scriptId needed)', () => {
-    pump.showConnectionsSidebar();
-    pump.showQueriesSidebar();
+  it('exposes showConfigurationSidebar/onOpen unbound (no stores/scriptId needed)', () => {
+    pump.showConfigurationSidebar();
     pump.onOpen();
 
-    expect(stubs.SpreadsheetApp.getUi().showSidebar).toHaveBeenCalledTimes(2);
+    expect(stubs.SpreadsheetApp.getUi().showSidebar).toHaveBeenCalledTimes(1);
     expect(stubs.SpreadsheetApp.getUi().createMenu).toHaveBeenCalled();
   });
 

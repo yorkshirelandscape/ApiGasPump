@@ -11,7 +11,7 @@ import {
   setConnectionSecret,
   shareConnectionSecret,
 } from './server/connections.js';
-import { onOpen, refreshApiData, showConnectionsSidebar, showQueriesSidebar } from './server/menu.js';
+import { onOpen, refreshApiData, showConfigurationSidebar } from './server/menu.js';
 import {
   deleteQuery,
   listConnectionsForPicker,
@@ -43,6 +43,5 @@ export {
   setConnectionSecret,
   setQueryOrigin,
   shareConnectionSecret,
-  showConnectionsSidebar,
-  showQueriesSidebar,
+  showConfigurationSidebar,
 };

@@ -11,7 +11,6 @@ import {
   saveConnection,
   setConnectionSecret,
   shareConnectionSecret,
-  showConnectionsSidebar,
 } from '../src/server/connections.js';
 import { installGasStubs, makeStores } from './gas-stubs.js';
 
@@ -105,13 +104,6 @@ describe('connections server functions', () => {
     deleteConnection('to-delete', stores);
 
     expect(() => getConnectionAuthorizationUrl('to-delete', stores)).toThrow(/No connection found/);
-  });
-
-  it('showConnectionsSidebar shows the connections.html file in a sidebar', () => {
-    showConnectionsSidebar();
-
-    expect(globalThis.HtmlService.createHtmlOutputFromFile).toHaveBeenCalledWith('connections');
-    expect(globalThis.SpreadsheetApp.getUi().showSidebar).toHaveBeenCalled();
   });
 
   it("setConnectionSecret sets a header connection's value directly", () => {

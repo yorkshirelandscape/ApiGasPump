@@ -156,14 +156,6 @@ function importConnectionSecret(id, blob, passphrase, stores) {
   buildAuth(connection, stores).setValue(value);
 }
 
-/**
- * Opens the connections management sidebar.
- */
-function showConnectionsSidebar() {
-  const html = HtmlService.createHtmlOutputFromFile('connections').setTitle('Manage connections');
-  SpreadsheetApp.getUi().showSidebar(html);
-}
-
 export {
   deleteConnection,
   getConnectionAuthorizationUrl,
@@ -174,5 +166,4 @@ export {
   saveConnection,
   setConnectionSecret,
   shareConnectionSecret,
-  showConnectionsSidebar,
 };

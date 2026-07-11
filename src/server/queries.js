@@ -83,21 +83,4 @@ function runAllQueries(stores, scriptId) {
   return ApiService.runJobs(jobs, scriptId);
 }
 
-/**
- * Opens the queries management sidebar.
- */
-function showQueriesSidebar() {
-  const html = HtmlService.createHtmlOutputFromFile('queries').setTitle('Manage queries');
-  SpreadsheetApp.getUi().showSidebar(html);
-}
-
-export {
-  deleteQuery,
-  listConnectionsForPicker,
-  listQueries,
-  runAllQueries,
-  runQuery,
-  saveQuery,
-  setQueryOrigin,
-  showQueriesSidebar,
-};
+export { deleteQuery, listConnectionsForPicker, listQueries, runAllQueries, runQuery, saveQuery, setQueryOrigin };

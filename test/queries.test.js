@@ -6,7 +6,6 @@ import {
   runQuery,
   saveQuery,
   setQueryOrigin,
-  showQueriesSidebar,
 } from '../src/server/queries.js';
 import { installGasStubs, makeStores } from './gas-stubs.js';
 
@@ -86,12 +85,5 @@ describe('queries server functions', () => {
 
     expect(errors).toHaveLength(1);
     expect(errors[0].id).toBe(bad.id);
-  });
-
-  it('showQueriesSidebar shows the queries.html file in a sidebar', () => {
-    showQueriesSidebar();
-
-    expect(globalThis.HtmlService.createHtmlOutputFromFile).toHaveBeenCalledWith('queries');
-    expect(spreadsheetApp.getUi().showSidebar).toHaveBeenCalled();
   });
 });
