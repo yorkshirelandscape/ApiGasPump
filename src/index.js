@@ -1,4 +1,5 @@
 import { authCallback } from './server/api_service.js';
+import { createApiGasPump } from './server/apiGasPump.js';
 import {
   deleteConnection,
   getConnectionAuthorizationUrl,
@@ -23,6 +24,7 @@ import {
 
 export {
   authCallback,
+  createApiGasPump,
   deleteConnection,
   deleteQuery,
   getConnectionAuthorizationUrl,
