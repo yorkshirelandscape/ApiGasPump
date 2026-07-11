@@ -98,6 +98,7 @@
   <body>
     <div class="main">
       <h2>Connections</h2>
+      <div id="globalError" class="error" style="display: none"></div>
       <div id="list"></div>
       <button id="addButton" type="button">Add connection...</button>
 
@@ -163,8 +164,26 @@
         return document.getElementById(id);
       }
 
+      function showGlobalError(message) {
+        var el = byId('globalError');
+        el.textContent = message;
+        el.style.display = 'block';
+      }
+
+      function clearGlobalError() {
+        byId('globalError').style.display = 'none';
+      }
+
       function refreshList() {
-        google.script.run.withSuccessHandler(renderList).listConnections();
+        google.script.run
+          .withSuccessHandler(function (list) {
+            clearGlobalError();
+            renderList(list);
+          })
+          .withFailureHandler(function (error) {
+            showGlobalError('Could not load connections: ' + (error.message || error));
+          })
+          .listConnections();
       }
 
       function renderList(list) {
@@ -183,7 +202,9 @@
 
           var authLabel = { none: 'No auth', header: 'Static header', oauth2: 'OAuth2' }[connection.authType];
           var statusText = '';
-          if (connection.authType === 'header') {
+          if (connection.status && connection.status.error) {
+            statusText = 'Status unavailable';
+          } else if (connection.authType === 'header') {
             statusText = connection.status && connection.status.hasSecret ? 'Secret set' : 'No secret set';
           } else if (connection.authType === 'oauth2') {
             statusText = connection.status && connection.status.authorized ? 'Authorized' : 'Not authorized yet';
@@ -360,7 +381,12 @@
         if (!window.confirm('Delete connection "' + name + '"? This also clears any stored secret for it.')) {
           return;
         }
-        google.script.run.withSuccessHandler(refreshList).deleteConnection(connection.id);
+        google.script.run
+          .withSuccessHandler(refreshList)
+          .withFailureHandler(function (error) {
+            showGlobalError('Could not delete connection: ' + (error.message || error));
+          })
+          .deleteConnection(connection.id);
       }
 
       function authorizeClicked(id) {
@@ -467,6 +493,14 @@
       google.script.run
         .withSuccessHandler(function (uri) {
           byId('oauth2CallbackUriFooter').textContent = uri;
+        })
+        .withFailureHandler(function (error) {
+          byId('oauth2CallbackUriFooter').textContent = '(unavailable)';
+          showGlobalError(
+            'Could not load the OAuth2 callback URL: ' +
+              (error.message || error) +
+              ' - if you just added this to your consuming project, make sure it has a getOAuth2CallbackUri() wrapper (see README).'
+          );
         })
         .getOAuth2CallbackUri();
 

@@ -1,3 +1,5 @@
+import { jest } from '@jest/globals';
+
 import { HeaderAuth } from '../src/server/api/auth/HeaderAuth.js';
 import {
   deleteConnection,
@@ -158,6 +160,35 @@ describe('connections server functions', () => {
     expect(byId['header-set']).toEqual({ hasSecret: true });
     expect(byId['header-unset']).toEqual({ hasSecret: false });
     expect(byId['oauth-authorized']).toEqual({ authorized: true });
+  });
+
+  it('listConnections keeps every connection even if one status check throws', () => {
+    saveConnection({
+      id: 'oauth-broken',
+      name: 'Broken',
+      authType: 'oauth2',
+      oauth2: {
+        clientId: 'id',
+        clientSecret: 'secret',
+        authEndpoint: 'https://example.com/authorize',
+        tokenEndpoint: 'https://example.com/token',
+      },
+    });
+    saveConnection({ id: 'none-ok', name: 'Fine', authType: 'none' });
+
+    const originalCreateService = globalThis.OAuth2.createService;
+    globalThis.OAuth2.createService = jest.fn((name) => {
+      const service = originalCreateService(name);
+      service.hasAccess = jest.fn(() => {
+        throw new Error('boom');
+      });
+      return service;
+    });
+
+    const byId = Object.fromEntries(listConnections().map((c) => [c.id, c]));
+
+    expect(byId['oauth-broken'].status.error).toBe('boom');
+    expect(byId['none-ok'].status).toEqual({});
   });
 
   it('saveConnection without an id assigns a fresh one, usable right away for follow-up calls', () => {

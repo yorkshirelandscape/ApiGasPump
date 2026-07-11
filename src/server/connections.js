@@ -21,16 +21,24 @@ function findConnection(id) {
  * @param {object} connection A connection config.
  * @returns {object} A small status summary for display - {} for a
  *   no-auth connection, {hasSecret} for header-auth, {authorized} for
- *   OAuth2.
+ *   OAuth2. Never throws - a broken/unreachable OAuth2 service (or any
+ *   other status-check failure) for one connection shouldn't take the
+ *   whole list down with it; {error} is returned instead so the caller
+ *   can still show every other connection.
  */
 function computeStatus(connection) {
-  if (connection.authType === 'header') {
-    return { hasSecret: Boolean(buildAuth(connection).getValue()) };
+  try {
+    if (connection.authType === 'header') {
+      return { hasSecret: Boolean(buildAuth(connection).getValue()) };
+    }
+    if (connection.authType === 'oauth2') {
+      return { authorized: buildAuth(connection).hasAccess() };
+    }
+    return {};
+  } catch (e) {
+    Logger.log(`connections: status check failed for "${connection.id}": ${e.message}`);
+    return { error: e.message };
   }
-  if (connection.authType === 'oauth2') {
-    return { authorized: buildAuth(connection).hasAccess() };
-  }
-  return {};
 }
 
 /**
