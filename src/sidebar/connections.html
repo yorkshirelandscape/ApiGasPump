@@ -72,7 +72,10 @@
     <fieldset id="form" style="display: none">
       <legend id="formLegend">Add connection</legend>
       <label>Name<input id="name" type="text" /></label>
-      <label>Base endpoint URL<input id="baseEndpoint" type="text" placeholder="https://api.example.com" /></label>
+      <label
+        >API endpoint URL <span class="hint">(the actual API you'll query - not part of logging in)</span
+        ><input id="baseEndpoint" type="text" placeholder="https://api.example.com/graphql"
+      /></label>
       <label>
         Auth type
         <select id="authType">
@@ -93,7 +96,10 @@
       </div>
 
       <div class="header-fields">
-        <label>Header name<input id="headerName" type="text" placeholder="X-Api-Key" /></label>
+        <label
+          >Header name <span class="hint">(the HTTP header your API expects, e.g. X-Api-Key)</span
+          ><input id="headerName" type="text" placeholder="X-Api-Key"
+        /></label>
         <label
           >Secret value <span class="hint">(leave blank to keep the current value)</span
           ><input id="headerSecretValue" type="password"
@@ -103,8 +109,14 @@
       <div class="oauth2-fields">
         <label>Client ID<input id="oauth2ClientId" type="text" /></label>
         <label>Client secret<input id="oauth2ClientSecret" type="password" /></label>
-        <label>Authorization endpoint<input id="oauth2AuthEndpoint" type="text" /></label>
-        <label>Token endpoint<input id="oauth2TokenEndpoint" type="text" /></label>
+        <label
+          >Authorization endpoint <span class="hint">(where a user's browser logs in and grants access)</span
+          ><input id="oauth2AuthEndpoint" type="text"
+        /></label>
+        <label
+          >Token endpoint <span class="hint">(where the script exchanges that login for an access token)</span
+          ><input id="oauth2TokenEndpoint" type="text"
+        /></label>
         <label>Scopes (space-separated, optional)<input id="oauth2Scopes" type="text" /></label>
       </div>
 
