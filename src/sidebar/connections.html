@@ -88,7 +88,10 @@
       .callback-uri-row code {
         font-family: monospace;
         flex: 1;
-        overflow-wrap: anywhere;
+        min-width: 0;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
       }
       .callback-uri-row button {
         flex-shrink: 0;
@@ -118,8 +121,8 @@
           <label>
             Secret storage
             <select id="propertyStore">
-              <option value="script">Shared (file-wide)</option>
-              <option value="user">Just me (per-editor)</option>
+              <option value="script">Shared with file</option>
+              <option value="user">Private to you</option>
             </select>
           </label>
         </div>
@@ -224,10 +227,10 @@
               ? '<button data-action="share">Share secret</button><button data-action="import">Import secret</button>'
               : '');
 
-          var storeLabel = { script: 'file-wide', user: 'per-editor' }[connection.propertyStore];
+          var storeLabel = { script: 'Shared with file', user: 'Private to you' }[connection.propertyStore];
           var metaText = authLabel;
           if (connection.authType !== 'none') {
-            metaText += ' · ' + (storeLabel || 'default') + ' storage';
+            metaText += ' · ' + (storeLabel || 'Default storage');
           }
 
           div.querySelector('.label').textContent = connection.name || '(unnamed connection)';
@@ -527,7 +530,9 @@
       // a client ID/secret to register.
       google.script.run
         .withSuccessHandler(function (uri) {
-          byId('oauth2CallbackUriFooter').textContent = uri;
+          var el = byId('oauth2CallbackUriFooter');
+          el.textContent = uri;
+          el.title = uri;
         })
         .withFailureHandler(function (error) {
           byId('oauth2CallbackUriFooter').textContent = '(unavailable)';
