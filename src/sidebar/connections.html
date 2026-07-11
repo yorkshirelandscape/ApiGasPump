@@ -3,10 +3,21 @@
   <head>
     <base target="_top" />
     <style>
+      html,
       body {
+        height: 100%;
+        margin: 0;
+      }
+      body {
+        display: flex;
+        flex-direction: column;
         font-family: Arial, sans-serif;
         font-size: 13px;
-        margin: 8px;
+      }
+      .main {
+        flex: 1 1 auto;
+        overflow-y: auto;
+        padding: 8px;
       }
       h2 {
         font-size: 15px;
@@ -62,20 +73,22 @@
       .status {
         font-size: 12px;
       }
-      .callback-uri {
-        margin-top: 6px;
-        padding: 6px;
+      .footer {
+        flex-shrink: 0;
+        border-top: 1px solid #ccc;
+        padding: 6px 8px;
         background: #f4f4f4;
-        border-radius: 4px;
       }
       .callback-uri-row {
         display: flex;
+        align-items: center;
         gap: 4px;
         margin-top: 4px;
       }
-      .callback-uri-row input {
+      .callback-uri-row code {
         font-family: monospace;
         flex: 1;
+        overflow-wrap: anywhere;
       }
       .callback-uri-row button {
         flex-shrink: 0;
@@ -83,71 +96,61 @@
     </style>
   </head>
   <body>
-    <h2>Connections</h2>
-    <div id="list"></div>
-    <button id="addButton" type="button">Add connection...</button>
+    <div class="main">
+      <h2>Connections</h2>
+      <div id="list"></div>
+      <button id="addButton" type="button">Add connection...</button>
 
-    <fieldset id="form" style="display: none">
-      <legend id="formLegend">Add connection</legend>
-      <label>Name<input id="name" type="text" /></label>
-      <label>
-        Auth type
-        <select id="authType">
-          <option value="none">None (public endpoint)</option>
-          <option value="header">Static header (e.g. API key)</option>
-          <option value="oauth2">OAuth2</option>
-        </select>
-      </label>
-
-      <div class="store-field">
+      <fieldset id="form" style="display: none">
+        <legend id="formLegend">Add connection</legend>
+        <label>Name<input id="name" type="text" /></label>
         <label>
-          Secret storage
-          <select id="propertyStore">
-            <option value="script">Shared (script-wide, visible to other editors in Project Settings)</option>
-            <option value="user">Just me (per-editor, isolated from other editors)</option>
+          Auth type
+          <select id="authType">
+            <option value="none">None</option>
+            <option value="header">Static header</option>
+            <option value="oauth2">OAuth2</option>
           </select>
         </label>
-      </div>
 
-      <div class="header-fields">
-        <label
-          >Header name <span class="hint">(the HTTP header your API expects, e.g. X-Api-Key)</span
-          ><input id="headerName" type="text" placeholder="X-Api-Key"
-        /></label>
-        <label
-          >Secret value <span class="hint">(leave blank to keep the current value)</span
-          ><input id="headerSecretValue" type="password"
-        /></label>
-      </div>
+        <div class="store-field">
+          <label>
+            Secret storage
+            <select id="propertyStore">
+              <option value="script">Shared (script-wide)</option>
+              <option value="user">Just me (per-editor)</option>
+            </select>
+          </label>
+        </div>
 
-      <div class="oauth2-fields">
-        <label>Client ID<input id="oauth2ClientId" type="text" /></label>
-        <label>Client secret<input id="oauth2ClientSecret" type="password" /></label>
-        <label
-          >Authorization endpoint <span class="hint">(where a user's browser logs in and grants access)</span
-          ><input id="oauth2AuthEndpoint" type="text"
-        /></label>
-        <label
-          >Token endpoint <span class="hint">(where the script exchanges that login for an access token)</span
-          ><input id="oauth2TokenEndpoint" type="text"
-        /></label>
-        <label>Scopes (space-separated, optional)<input id="oauth2Scopes" type="text" /></label>
-      </div>
+        <div class="header-fields">
+          <label>Header name<input id="headerName" type="text" placeholder="X-Api-Key" /></label>
+          <label
+            >Secret value <span class="hint">(blank = keep current)</span
+            ><input id="headerSecretValue" type="password"
+          /></label>
+        </div>
 
-      <div style="margin-top: 10px">
-        <button id="saveButton" type="button">Save</button>
-        <button id="cancelButton" type="button">Cancel</button>
-      </div>
-      <div id="formError" class="error"></div>
-    </fieldset>
+        <div class="oauth2-fields">
+          <label>Client ID<input id="oauth2ClientId" type="text" /></label>
+          <label>Client secret<input id="oauth2ClientSecret" type="password" /></label>
+          <label>Authorization endpoint <span class="hint">(browser login)</span><input id="oauth2AuthEndpoint" type="text" /></label>
+          <label>Token endpoint <span class="hint">(token exchange)</span><input id="oauth2TokenEndpoint" type="text" /></label>
+          <label>Scopes (space-separated, optional)<input id="oauth2Scopes" type="text" /></label>
+        </div>
 
-    <div class="callback-uri">
-      <div class="hint">
-        This script's OAuth2 callback URL - you'll need to register it with any OAuth2 provider (e.g. Warhorn)
-        before it'll issue you a client ID/secret:
-      </div>
+        <div style="margin-top: 10px">
+          <button id="saveButton" type="button">Save</button>
+          <button id="cancelButton" type="button">Cancel</button>
+        </div>
+        <div id="formError" class="error"></div>
+      </fieldset>
+    </div>
+
+    <div class="footer">
+      OAuth2 callback URL
       <div class="callback-uri-row">
-        <input id="oauth2CallbackUriFooter" type="text" readonly onclick="this.select()" />
+        <code id="oauth2CallbackUriFooter"></code>
         <button type="button" onclick="copyToClipboard('oauth2CallbackUriFooter', this)">Copy</button>
       </div>
     </div>
@@ -411,9 +414,9 @@
           .importConnectionSecret(id, blob, passphrase);
       }
 
-      function copyToClipboard(inputId, buttonEl) {
-        var input = byId(inputId);
-        var text = input.value;
+      function copyToClipboard(elementId, buttonEl) {
+        var el = byId(elementId);
+        var text = 'value' in el ? el.value : el.textContent;
 
         function showCopied() {
           var original = buttonEl.textContent;
@@ -424,12 +427,20 @@
         }
 
         function legacyCopy() {
-          input.select();
-          input.setSelectionRange(0, 99999);
+          if ('select' in el) {
+            el.select();
+            el.setSelectionRange(0, 99999);
+          } else {
+            var range = document.createRange();
+            range.selectNodeContents(el);
+            var selection = window.getSelection();
+            selection.removeAllRanges();
+            selection.addRange(range);
+          }
           try {
             document.execCommand('copy');
           } catch (e) {
-            // Best effort - the field is still selected for a manual copy.
+            // Best effort - the text is still selected for a manual copy.
           }
         }
 
@@ -455,7 +466,7 @@
       // a client ID/secret to register.
       google.script.run
         .withSuccessHandler(function (uri) {
-          byId('oauth2CallbackUriFooter').value = uri;
+          byId('oauth2CallbackUriFooter').textContent = uri;
         })
         .getOAuth2CallbackUri();
 
