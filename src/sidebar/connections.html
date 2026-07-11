@@ -118,7 +118,7 @@
           <label>
             Secret storage
             <select id="propertyStore">
-              <option value="script">Shared (script-wide)</option>
+              <option value="script">Shared (file-wide)</option>
               <option value="user">Just me (per-editor)</option>
             </select>
           </label>
@@ -224,9 +224,14 @@
               ? '<button data-action="share">Share secret</button><button data-action="import">Import secret</button>'
               : '');
 
+          var storeLabel = { script: 'file-wide', user: 'per-editor' }[connection.propertyStore];
+          var metaText = authLabel;
+          if (connection.authType !== 'none') {
+            metaText += ' · ' + (storeLabel || 'default') + ' storage';
+          }
+
           div.querySelector('.label').textContent = connection.name || '(unnamed connection)';
-          div.querySelector('.meta').textContent =
-            authLabel + ' · ' + (connection.propertyStore || 'default') + ' storage';
+          div.querySelector('.meta').textContent = metaText;
           if (statusText) {
             div.querySelector('.status').textContent = statusText;
           }
