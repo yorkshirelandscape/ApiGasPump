@@ -114,7 +114,13 @@ class ApiService {
         `ApiService: no origin set for destination "${job.destination}". Call setOrigin("${job.destination}", range) first.`
       );
     }
-    utils.setDataRange(origin, rows, true);
+    const written = utils.setDataRange(origin, rows, true);
+    // Keep the destination named range's own bounds in sync with what
+    // was actually just written, so the next run's setDataRange clears
+    // this run's full footprint (not just its own new data's size) -
+    // otherwise a shrinking result would leave stale rows/columns
+    // behind past the new data's edge. See setDataRange's doc comment.
+    ApiService.setOrigin(job.destination, written);
     SpreadsheetApp.getActiveSpreadsheet().toast(`Wrote to "${job.destination}".`, job.name || job.id);
   }
 

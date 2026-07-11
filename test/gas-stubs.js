@@ -102,15 +102,18 @@ function createHtmlServiceStub() {
   };
 }
 
+// offset() returns a genuinely distinct stub (as a real Range would for
+// a different-sized range), not the same object - lets tests tell
+// apart "the range about to be cleared" from "the range about to be
+// written into" when they're not the same size (see setDataRange).
 function createRangeStub() {
-  const range = {
-    offset: jest.fn(() => range),
+  return {
+    offset: jest.fn(() => createRangeStub()),
     isBlank: jest.fn(() => true),
     clear: jest.fn(),
     setValues: jest.fn(),
     setValue: jest.fn(),
   };
-  return range;
 }
 
 function createSpreadsheetAppStub() {

@@ -59,11 +59,27 @@ describe('ApiService', () => {
 
       expect(job.client.run).toHaveBeenCalledWith(job.queryDef, {});
       expect(job.transform).toHaveBeenCalled();
-      expect(range.setValues).toHaveBeenCalledWith([['id'], [1]]);
+      // The original range gets cleared (its full prior footprint, not
+      // just the new data's size); the actual values land in whatever
+      // setDataRange returns, which becomes DestA's new bounds.
+      expect(range.clear).toHaveBeenCalled();
+      expect(ApiService.getOrigin('DestA').setValues).toHaveBeenCalledWith([['id'], [1]]);
       expect(spreadsheetApp.getActiveSpreadsheet().toast).toHaveBeenCalledWith(
         expect.stringContaining('DestA'),
         'job-a'
       );
+    });
+
+    it("resizes the destination named range to match what was actually written, so a shrinking result clears the previous run's leftover cells", () => {
+      const range = spreadsheetApp.getActiveSpreadsheet().getActiveCell();
+      ApiService.setOrigin('DestA', range);
+      const job = fakeJob({ id: 'job-a', destination: 'DestA' });
+
+      ApiService.runJob(job, 'fake-script-id');
+
+      const resized = ApiService.getOrigin('DestA');
+      expect(resized).not.toBe(range);
+      expect(resized.setValues).toHaveBeenCalledWith([['id'], [1]]);
     });
 
     it('shows the sidebar instead of running when not authorized', () => {
