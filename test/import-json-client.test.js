@@ -120,6 +120,85 @@ describe('ImportJsonClient', () => {
 
       expect(() => client.request({ rootPath: 'data/mySessions/edges' })).toThrow(/missing "mySessions"/);
     });
+
+    it('expandArrays pivots array-of-objects fields nested inside each top-level record into 1-based-keyed objects', () => {
+      stubs = installGasStubs({
+        urlFetchResponses: [
+          {
+            text: JSON.stringify([
+              { id: 1, players: [{ name: 'A' }, { name: 'B' }] },
+              { id: 2, players: [{ name: 'C' }] },
+            ]),
+          },
+        ],
+      });
+      importJson = stubs.ImportJSON;
+      const client = new ImportJsonClient({
+        id: 'test',
+        baseEndpoint: 'https://example.com/graphql',
+        auth: fakeAuth(),
+      });
+
+      client.request({ expandArrays: true });
+
+      const [rootObject] = importJson.parseJSONObject.mock.calls[0];
+      expect(rootObject).toEqual([
+        { id: 1, players: { 1: { name: 'A' }, 2: { name: 'B' } } },
+        { id: 2, players: { 1: { name: 'C' } } },
+      ]);
+    });
+
+    it('expandArrays leaves the top-level record list itself as a real array (still one row per element)', () => {
+      stubs = installGasStubs({
+        urlFetchResponses: [{ text: JSON.stringify([{ id: 1 }, { id: 2 }]) }],
+      });
+      importJson = stubs.ImportJSON;
+      const client = new ImportJsonClient({
+        id: 'test',
+        baseEndpoint: 'https://example.com/graphql',
+        auth: fakeAuth(),
+      });
+
+      client.request({ expandArrays: true });
+
+      const [rootObject] = importJson.parseJSONObject.mock.calls[0];
+      expect(Array.isArray(rootObject)).toBe(true);
+      expect(rootObject).toEqual([{ id: 1 }, { id: 2 }]);
+    });
+
+    it('leaves scalar arrays alone even with expandArrays on (ImportJSON already joins those into one cell)', () => {
+      stubs = installGasStubs({
+        urlFetchResponses: [{ text: JSON.stringify([{ id: 1, tags: ['x', 'y'] }]) }],
+      });
+      importJson = stubs.ImportJSON;
+      const client = new ImportJsonClient({
+        id: 'test',
+        baseEndpoint: 'https://example.com/graphql',
+        auth: fakeAuth(),
+      });
+
+      client.request({ expandArrays: true });
+
+      const [rootObject] = importJson.parseJSONObject.mock.calls[0];
+      expect(rootObject).toEqual([{ id: 1, tags: ['x', 'y'] }]);
+    });
+
+    it('does not expand arrays when expandArrays is not set', () => {
+      stubs = installGasStubs({
+        urlFetchResponses: [{ text: JSON.stringify([{ id: 1, players: [{ name: 'A' }] }]) }],
+      });
+      importJson = stubs.ImportJSON;
+      const client = new ImportJsonClient({
+        id: 'test',
+        baseEndpoint: 'https://example.com/graphql',
+        auth: fakeAuth(),
+      });
+
+      client.request();
+
+      const [rootObject] = importJson.parseJSONObject.mock.calls[0];
+      expect(rootObject).toEqual([{ id: 1, players: [{ name: 'A' }] }]);
+    });
   });
 
   describe('run', () => {

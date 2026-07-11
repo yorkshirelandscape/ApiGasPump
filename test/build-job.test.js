@@ -49,7 +49,7 @@ describe('buildJob', () => {
     const built = job.queryDef.buildRequest();
 
     expect(job.queryDef.method).toBe('GET');
-    expect(built).toEqual({ body: null, query: '/items', options: 'noInherit', rootPath: '' });
+    expect(built).toEqual({ body: null, query: '/items', options: 'noInherit', rootPath: '', expandArrays: false });
   });
 
   it("threads responseRootPath through to the job's queryDef as rootPath", () => {
@@ -68,6 +68,22 @@ describe('buildJob', () => {
     expect(built.rootPath).toBe('data/mySessions/edges');
   });
 
+  it("threads expandArraysAsColumns through to the job's queryDef as expandArrays", () => {
+    const query = {
+      id: 'query-6',
+      connectionId: 'conn-1',
+      endpoint: 'https://example.com/graphql',
+      expandArraysAsColumns: true,
+      destination: 'Dest',
+    };
+    const connection = { id: 'conn-1', authType: 'none' };
+
+    const job = buildJob(query, connection, stores);
+    const built = job.queryDef.buildRequest();
+
+    expect(built.expandArrays).toBe(true);
+  });
+
   it('defaults method to GET and query to "/" when omitted', () => {
     const query = { id: 'query-3', connectionId: 'conn-1', endpoint: 'https://example.com/api', destination: 'Dest' };
     const connection = { id: 'conn-1', authType: 'none' };
@@ -76,7 +92,7 @@ describe('buildJob', () => {
     const built = job.queryDef.buildRequest();
 
     expect(job.queryDef.method).toBe('GET');
-    expect(built).toEqual({ body: null, query: '/', options: '', rootPath: '' });
+    expect(built).toEqual({ body: null, query: '/', options: '', rootPath: '', expandArrays: false });
   });
 
   it("the job's transform unwraps ImportJsonClient's single-page result", () => {

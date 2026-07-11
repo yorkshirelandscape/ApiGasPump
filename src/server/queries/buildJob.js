@@ -4,7 +4,7 @@ import { buildAuth } from '../connections/buildAuth.js';
 /**
  * Turns a persisted query config plus its resolved connection into a
  * live job object ApiService.runJob/runJobs already knows how to run.
- * @param {{id: string, connectionId: string, endpoint: string, method?: string, payload?: string, importJsonQuery?: string, importJsonOptions?: string[], responseRootPath?: string, destination: string}} query
+ * @param {{id: string, connectionId: string, endpoint: string, method?: string, payload?: string, importJsonQuery?: string, importJsonOptions?: string[], responseRootPath?: string, expandArraysAsColumns?: boolean, destination: string}} query
  * @param {object} connection The connection config query.connectionId refers to.
  * @param {{user: GoogleAppsScript.Properties.Properties, script: GoogleAppsScript.Properties.Properties}} stores
  * @returns {{id: string, name: string, client: ImportJsonClient, queryDef: object, transform: Function, destination: string}}
@@ -25,6 +25,7 @@ function buildJob(query, connection, stores) {
         query: query.importJsonQuery || '/',
         options: (query.importJsonOptions || []).join(','),
         rootPath: query.responseRootPath || '',
+        expandArrays: !!query.expandArraysAsColumns,
       }),
     },
     // ImportJsonClient.run() always returns a single page of
