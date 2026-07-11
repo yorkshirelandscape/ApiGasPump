@@ -103,6 +103,12 @@ npm run lint
 npm run format
 ```
 
+### Adding a custom Sheets function
+
+This project has no custom `=SOMETHING()` cell functions of its own right now, but if that ever changes: Apps Script custom functions need `@customfunction` in their JSDoc to show up in Sheets' formula autocomplete, a name that doesn't shadow a built-in like `SUM()` or end in `_` (which hides a function from autocomplete instead), and a plain `function name() {}` declaration.
+
+Route them through a `functions/` directory copied verbatim into `dist/` (re-add a `{ src: 'functions/**/*.js', dest: '.', rename: { stripBase: true } }` target to `vite.config.js`'s `targets` array — removed when the last sample function was, since nothing used it), rather than through `src/index.js`'s normal bundle-and-wrap pipeline. Reason: Sheets' formula-helper tooltip reads a function's *real* parameter names from its actual declaration (e.g. showing `CALCULATEDISCOUNT(price, percent)`), not just its JSDoc - the wrapper functions `vite-plugins/gas-expose.js` generates all share the generic signature `(...args)`, so a custom function routed through that pipeline would work correctly but show an uninformative signature in the formula helper. `ImportJSON.gs` (this project's former custom-function dependency, now [its own separate Library](https://forge.volfied.net/volfied/ImportJSON)) is a working example of unbundled, real-signature custom functions.
+
 ## License
 
 MIT — see [LICENSE](LICENSE).
