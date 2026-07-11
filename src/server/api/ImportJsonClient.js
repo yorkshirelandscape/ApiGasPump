@@ -15,10 +15,14 @@
  * rootPath can unwrap an envelope - e.g. a GraphQL response's
  * "data"/query-name/pagination wrapping - before ImportJSON ever sees
  * it, the same way a hand-written script would reach into
- * `result.data.mySessions.edges` before flattening. No pagination
- * support (queries built through this client always run to a single
- * page) - if pagination is ever needed, use ApiClient directly with a
- * caller-supplied queryDef.paginate.
+ * `result.data.mySessions.edges` before flattening.
+ *
+ * Pagination follows the Relay Cursor Connections convention most
+ * GraphQL APIs already use (a "pageInfo" object with hasNextPage/
+ * endCursor, sibling to the record list) - see run()'s doc comment.
+ * Not a general-purpose pagination mechanism; APIs using something
+ * else (offset/limit, page numbers) aren't supported here - use
+ * ApiClient directly with a caller-supplied queryDef.paginate instead.
  */
 class ImportJsonClient {
   /**
@@ -37,6 +41,8 @@ class ImportJsonClient {
   }
 
   /**
+   * A single HTTP call, no pagination - see run() for the paginating
+   * entry point queries actually use.
    * @param {{method?: string, body?: *, query?: string, options?: string, rootPath?: string, expandArrays?: boolean}} req
    *   query/options are ImportJSON's own query/parseOptions parameters
    *   (comma-separated path filter and comma-separated flags), not to
@@ -52,6 +58,16 @@ class ImportJsonClient {
    *   first row headers, the rest data.
    */
   request({ method = 'GET', body = null, query = '/', options = '', rootPath = '', expandArrays = true } = {}) {
+    const parsed = this.#fetchAndParse(method, body);
+    let rootObject = ImportJsonClient.#navigate(parsed, rootPath);
+    if (expandArrays) {
+      rootObject = ImportJsonClient.#expand(rootObject);
+    }
+
+    return ImportJSON.parseJSONObject(rootObject, query, options, ImportJSON.includeXPath, ImportJSON.defaultTransform);
+  }
+
+  #fetchAndParse(method, body) {
     const fetchOptions = {
       ...this.requestDefaults,
       method,
@@ -67,25 +83,91 @@ class ImportJsonClient {
     }
 
     const response = UrlFetchApp.fetch(this.baseEndpoint, fetchOptions);
-    const parsed = JSON.parse(response.getContentText());
-    let rootObject = ImportJsonClient.#navigate(parsed, rootPath);
-    if (expandArrays) {
-      rootObject = ImportJsonClient.#expand(rootObject);
-    }
-
-    return ImportJSON.parseJSONObject(rootObject, query, options, ImportJSON.includeXPath, ImportJSON.defaultTransform);
+    return JSON.parse(response.getContentText());
   }
 
   /**
-   * @param {{method?: string, buildRequest: (vars: object) => {body?: *, query?: string, options?: string, rootPath?: string, expandArrays?: boolean}}} queryDef
+   * @param {{
+   *   method?: string,
+   *   buildRequest: (vars: object) => {
+   *     body?: *, query?: string, options?: string, rootPath?: string, expandArrays?: boolean,
+   *     paginationPageInfoPath?: string, paginationCursorVariable?: string,
+   *   },
+   * }} queryDef
    * @param {object} [variables]
    * @returns {Array<Array<Array<*>>>} A single-element array wrapping
    *   ImportJSON's flattened rows, matching ApiClient.run's
-   *   one-array-of-pages shape (always exactly one page here).
+   *   one-array-of-pages shape - "pages" here means HTTP requests
+   *   fetched, not the returned shape, which is always one combined
+   *   table regardless of how many pages it took to build it.
+   *
+   * Pagination (Relay Cursor Connections style, the convention most
+   * GraphQL APIs already follow): if paginationPageInfoPath is set, it
+   * points (same slash syntax as rootPath) at a "pageInfo"-shaped
+   * object - sibling to whatever rootPath navigates to, not inside it
+   * - with the standard Relay field names hasNextPage/endCursor. After
+   * each page, if hasNextPage is true, paginationCursorVariable names
+   * the key inside body's own "variables" object that gets overwritten
+   * with endCursor for the next request (body must be valid JSON with
+   * a "variables" object for this to work - true of any GraphQL POST
+   * body). Every page's records get concatenated into one combined
+   * list *before* expandArrays/ImportJSON ever see any of them, so
+   * column-naming decisions (and eventually collision resolution) can
+   * be made from the whole dataset, not page-by-page. Leaving
+   * paginationPageInfoPath unset means a single page, same as before.
    */
   run(queryDef, variables = {}) {
-    const { body, query, options, rootPath, expandArrays } = queryDef.buildRequest(variables);
-    return [this.request({ method: queryDef.method, body, query, options, rootPath, expandArrays })];
+    const { body, query, options, rootPath, expandArrays, paginationPageInfoPath, paginationCursorVariable } =
+      queryDef.buildRequest(variables);
+
+    if (paginationPageInfoPath && !paginationCursorVariable) {
+      throw new Error(
+        'ImportJsonClient: paginationPageInfoPath is set but paginationCursorVariable is not - both are required together.'
+      );
+    }
+
+    const records = [];
+    let currentBody = body;
+    for (let page = 1; ; page++) {
+      if (page > ImportJsonClient.MAX_PAGES) {
+        throw new Error(
+          `ImportJsonClient: exceeded ${ImportJsonClient.MAX_PAGES} pages - check paginationPageInfoPath.`
+        );
+      }
+
+      const parsed = this.#fetchAndParse(queryDef.method, currentBody);
+      const pageRecords = ImportJsonClient.#navigate(parsed, rootPath);
+      if (Array.isArray(pageRecords)) {
+        records.push(...pageRecords);
+      } else if (pageRecords !== null && pageRecords !== undefined) {
+        records.push(pageRecords);
+      }
+
+      if (!paginationPageInfoPath) {
+        break;
+      }
+      const pageInfo = ImportJsonClient.#navigate(parsed, paginationPageInfoPath);
+      if (!pageInfo || !pageInfo.hasNextPage) {
+        break;
+      }
+      currentBody = ImportJsonClient.#withCursor(currentBody, paginationCursorVariable, pageInfo.endCursor);
+    }
+
+    const rootObject = expandArrays ? ImportJsonClient.#expand(records) : records;
+    const rows = ImportJSON.parseJSONObject(
+      rootObject,
+      query,
+      options,
+      ImportJSON.includeXPath,
+      ImportJSON.defaultTransform
+    );
+    return [rows];
+  }
+
+  static #withCursor(bodyText, variableName, cursor) {
+    const payload = JSON.parse(bodyText);
+    payload.variables = { ...(payload.variables || {}), [variableName]: cursor };
+    return JSON.stringify(payload);
   }
 
   static #navigate(object, path) {
@@ -156,7 +238,10 @@ class ImportJsonClient {
    * Throws if two different fields would collide onto the same final
    * key, rather than silently letting one clobber the other in the
    * output - e.g. two differently-nested fields that both happen to
-   * be named "name".
+   * be named "name". TODO: resolve collisions with a parent-qualified
+   * name instead of throwing, decided from the whole record set's
+   * aggregate shape (not just one record) now that run() collects
+   * every page before flattening - not yet built.
    */
   static #flattenRecord(record) {
     const flat = {};
@@ -208,5 +293,7 @@ class ImportJsonClient {
     return value.some((item) => ImportJsonClient.#isObject(item));
   }
 }
+
+ImportJsonClient.MAX_PAGES = 100;
 
 export { ImportJsonClient };

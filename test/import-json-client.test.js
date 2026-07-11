@@ -263,5 +263,79 @@ describe('ImportJsonClient', () => {
       ]);
       expect(buildRequest).toHaveBeenCalledWith({ foo: 'bar' });
     });
+
+    it('does not paginate when paginationPageInfoPath is unset - single fetch, same as before', () => {
+      const client = new ImportJsonClient({ id: 'test', baseEndpoint: 'https://example.com/api', auth: fakeAuth() });
+      const buildRequest = jest.fn(() => ({ query: '/', options: '', rootPath: '' }));
+
+      client.run({ method: 'GET', buildRequest });
+
+      expect(stubs.UrlFetchApp.fetch).toHaveBeenCalledTimes(1);
+    });
+
+    it('loops pages via paginationPageInfoPath/paginationCursorVariable, concatenating records before flattening', () => {
+      stubs = installGasStubs({
+        urlFetchResponses: [
+          {
+            text: JSON.stringify({
+              data: {
+                sessions: {
+                  edges: [{ id: 1 }],
+                  pageInfo: { hasNextPage: true, endCursor: 'cursor-1' },
+                },
+              },
+            }),
+          },
+          {
+            text: JSON.stringify({
+              data: {
+                sessions: {
+                  edges: [{ id: 2 }],
+                  pageInfo: { hasNextPage: false, endCursor: 'cursor-2' },
+                },
+              },
+            }),
+          },
+        ],
+      });
+      importJson = stubs.ImportJSON;
+      const client = new ImportJsonClient({
+        id: 'test',
+        baseEndpoint: 'https://example.com/graphql',
+        auth: fakeAuth(),
+      });
+      const buildRequest = jest.fn(() => ({
+        body: JSON.stringify({ query: '{ x }', variables: { after: null } }),
+        query: '/',
+        options: '',
+        rootPath: 'data/sessions/edges',
+        paginationPageInfoPath: 'data/sessions/pageInfo',
+        paginationCursorVariable: 'after',
+      }));
+
+      client.run({ method: 'POST', buildRequest });
+
+      expect(stubs.UrlFetchApp.fetch).toHaveBeenCalledTimes(2);
+      const secondCallBody = JSON.parse(stubs.UrlFetchApp.fetch.mock.calls[1][1].payload);
+      expect(secondCallBody.variables.after).toBe('cursor-1');
+      const [rootObject] = importJson.parseJSONObject.mock.calls[0];
+      expect(rootObject).toEqual([{ id: 1 }, { id: 2 }]);
+    });
+
+    it('throws if paginationPageInfoPath is set without paginationCursorVariable', () => {
+      const client = new ImportJsonClient({
+        id: 'test',
+        baseEndpoint: 'https://example.com/graphql',
+        auth: fakeAuth(),
+      });
+      const buildRequest = jest.fn(() => ({
+        query: '/',
+        options: '',
+        rootPath: '',
+        paginationPageInfoPath: 'data/sessions/pageInfo',
+      }));
+
+      expect(() => client.run({ method: 'POST', buildRequest })).toThrow(/both are required together/);
+    });
   });
 });

@@ -254,6 +254,20 @@
             rows)
           </div>
           <label
+            >Pagination: page info path
+            <span class="hint"
+              >(optional - path to a Relay-style pageInfo object with hasNextPage/endCursor, sibling to the response
+              root path above, e.g. data/mySessions/pageInfo)</span
+            ><input id="query-paginationPageInfoPath" type="text" placeholder="data/mySessions/pageInfo"
+          /></label>
+          <label
+            >Pagination: cursor variable name
+            <span class="hint"
+              >(required if page info path is set - the key in the payload's "variables" object that receives each
+              page's cursor)</span
+            ><input id="query-paginationCursorVariable" type="text" placeholder="after"
+          /></label>
+          <label
             >ImportJSON query <span class="hint">(comma-separated paths, "/" for everything)</span
             ><input id="query-importJsonQuery" type="text" placeholder="/"
           /></label>
@@ -704,6 +718,8 @@
         byId('query-payload').value = '';
         byId('query-responseRootPath').value = '';
         byId('query-expandArraysAsColumns').checked = true;
+        byId('query-paginationPageInfoPath').value = '';
+        byId('query-paginationCursorVariable').value = '';
         byId('query-importJsonQuery').value = '/';
         importJsonOptionKeys.forEach(function (key) {
           byId('query-opt-' + key).checked = false;
@@ -737,6 +753,8 @@
         byId('query-payload').value = query.payload || '';
         byId('query-responseRootPath').value = query.responseRootPath || '';
         byId('query-expandArraysAsColumns').checked = query.expandArraysAsColumns !== false;
+        byId('query-paginationPageInfoPath').value = query.paginationPageInfoPath || '';
+        byId('query-paginationCursorVariable').value = query.paginationCursorVariable || '';
         byId('query-importJsonQuery').value = query.importJsonQuery || '/';
         (query.importJsonOptions || []).forEach(function (key) {
           var checkbox = byId('query-opt-' + key);
@@ -761,6 +779,8 @@
           payload: byId('query-payload').value,
           responseRootPath: byId('query-responseRootPath').value.trim(),
           expandArraysAsColumns: byId('query-expandArraysAsColumns').checked,
+          paginationPageInfoPath: byId('query-paginationPageInfoPath').value.trim(),
+          paginationCursorVariable: byId('query-paginationCursorVariable').value.trim(),
           importJsonQuery: byId('query-importJsonQuery').value.trim() || '/',
           importJsonOptions: importJsonOptionKeys.filter(function (key) {
             return byId('query-opt-' + key).checked;

@@ -49,7 +49,15 @@ describe('buildJob', () => {
     const built = job.queryDef.buildRequest();
 
     expect(job.queryDef.method).toBe('GET');
-    expect(built).toEqual({ body: null, query: '/items', options: 'noInherit', rootPath: '', expandArrays: true });
+    expect(built).toEqual({
+      body: null,
+      query: '/items',
+      options: 'noInherit',
+      rootPath: '',
+      expandArrays: true,
+      paginationPageInfoPath: '',
+      paginationCursorVariable: '',
+    });
   });
 
   it("threads responseRootPath through to the job's queryDef as rootPath", () => {
@@ -113,6 +121,23 @@ describe('buildJob', () => {
     expect(built.expandArrays).toBe(false);
   });
 
+  it("threads paginationPageInfoPath/paginationCursorVariable through to the job's queryDef", () => {
+    const query = {
+      id: 'query-9',
+      connectionId: 'conn-1',
+      endpoint: 'https://example.com/graphql',
+      paginationPageInfoPath: 'data/mySessions/pageInfo',
+      paginationCursorVariable: 'after',
+      destination: 'Dest',
+    };
+    const connection = { id: 'conn-1', authType: 'none' };
+
+    const built = buildJob(query, connection, stores).queryDef.buildRequest();
+
+    expect(built.paginationPageInfoPath).toBe('data/mySessions/pageInfo');
+    expect(built.paginationCursorVariable).toBe('after');
+  });
+
   it('defaults method to GET and query to "/" when omitted', () => {
     const query = { id: 'query-3', connectionId: 'conn-1', endpoint: 'https://example.com/api', destination: 'Dest' };
     const connection = { id: 'conn-1', authType: 'none' };
@@ -121,7 +146,15 @@ describe('buildJob', () => {
     const built = job.queryDef.buildRequest();
 
     expect(job.queryDef.method).toBe('GET');
-    expect(built).toEqual({ body: null, query: '/', options: '', rootPath: '', expandArrays: true });
+    expect(built).toEqual({
+      body: null,
+      query: '/',
+      options: '',
+      rootPath: '',
+      expandArrays: true,
+      paginationPageInfoPath: '',
+      paginationCursorVariable: '',
+    });
   });
 
   it("the job's transform unwraps ImportJsonClient's single-page result", () => {
