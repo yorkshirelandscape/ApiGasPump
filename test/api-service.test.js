@@ -55,7 +55,7 @@ describe('ApiService', () => {
       ApiService.setOrigin('DestA', range);
       const job = fakeJob({ id: 'job-a', destination: 'DestA' });
 
-      ApiService.runJob(job);
+      ApiService.runJob(job, 'fake-script-id');
 
       expect(job.client.run).toHaveBeenCalledWith(job.queryDef, {});
       expect(job.transform).toHaveBeenCalled();
@@ -70,7 +70,7 @@ describe('ApiService', () => {
         authUrl: 'https://example.com/auth',
       });
 
-      ApiService.runJob(job);
+      ApiService.runJob(job, 'fake-script-id');
 
       expect(job.client.run).not.toHaveBeenCalled();
       expect(spreadsheetApp.getUi().showSidebar).toHaveBeenCalled();
@@ -79,7 +79,7 @@ describe('ApiService', () => {
     it('throws a clear error if no origin is set for the destination', () => {
       const job = fakeJob({ id: 'job-c', destination: 'NoOriginSet' });
 
-      expect(() => ApiService.runJob(job)).toThrow(/no origin set/);
+      expect(() => ApiService.runJob(job, 'fake-script-id')).toThrow(/no origin set/);
     });
   });
 
@@ -90,7 +90,7 @@ describe('ApiService', () => {
       const jobA = fakeJob({ id: 'job-a', destination: 'DestA' });
       const jobB = fakeJob({ id: 'job-b', destination: 'DestB', pages: [{ items: [{ id: 2 }] }] });
 
-      const errors = ApiService.runJobs([jobA, jobB]);
+      const errors = ApiService.runJobs([jobA, jobB], 'fake-script-id');
 
       expect(errors).toEqual([]);
       expect(jobA.client.run).toHaveBeenCalled();
@@ -104,7 +104,7 @@ describe('ApiService', () => {
       const badJob = fakeJob({ id: 'job-bad', destination: 'DestMissing' });
       const goodJob = fakeJob({ id: 'job-good', destination: 'DestGood' });
 
-      const errors = ApiService.runJobs([badJob, goodJob]);
+      const errors = ApiService.runJobs([badJob, goodJob], 'fake-script-id');
 
       expect(errors).toHaveLength(1);
       expect(errors[0].id).toBe('job-bad');

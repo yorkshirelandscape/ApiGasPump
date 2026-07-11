@@ -10,19 +10,37 @@ import {
   setConnectionSecret,
   shareConnectionSecret,
 } from './server/connections.js';
-import { onOpen, showConnectionsSidebar } from './server/menu.js';
+import { onOpen, refreshApiData, showConnectionsSidebar, showQueriesSidebar } from './server/menu.js';
+import {
+  deleteQuery,
+  listConnectionsForPicker,
+  listQueries,
+  runAllQueries,
+  runQuery,
+  saveQuery,
+  setQueryOrigin,
+} from './server/queries.js';
 
 export {
   authCallback,
   deleteConnection,
+  deleteQuery,
   getConnectionAuthorizationUrl,
   getConnectionIdByName,
   getOAuth2CallbackUri,
   importConnectionSecret,
   listConnections,
+  listConnectionsForPicker,
+  listQueries,
   onOpen,
+  refreshApiData,
+  runAllQueries,
+  runQuery,
   saveConnection,
+  saveQuery,
   setConnectionSecret,
+  setQueryOrigin,
   shareConnectionSecret,
   showConnectionsSidebar,
+  showQueriesSidebar,
 };

@@ -1,0 +1,36 @@
+import { ImportJsonClient } from '../api/ImportJsonClient.js';
+import { buildAuth } from '../connections/buildAuth.js';
+
+/**
+ * Turns a persisted query config plus its resolved connection into a
+ * live job object ApiService.runJob/runJobs already knows how to run.
+ * @param {{id: string, connectionId: string, endpoint: string, method?: string, payload?: string, importJsonQuery?: string, importJsonOptions?: string[], destination: string}} query
+ * @param {object} connection The connection config query.connectionId refers to.
+ * @param {{user: GoogleAppsScript.Properties.Properties, script: GoogleAppsScript.Properties.Properties}} stores
+ * @returns {{id: string, client: ImportJsonClient, queryDef: object, transform: Function, destination: string}}
+ */
+function buildJob(query, connection, stores) {
+  const auth = buildAuth(connection, stores);
+  const client = new ImportJsonClient({ id: query.id, baseEndpoint: query.endpoint, auth });
+
+  return {
+    id: query.id,
+    client,
+    queryDef: {
+      id: query.id,
+      method: query.method || 'GET',
+      buildRequest: () => ({
+        body: query.payload || null,
+        query: query.importJsonQuery || '/',
+        options: (query.importJsonOptions || []).join(','),
+      }),
+    },
+    // ImportJsonClient.run() always returns a single page of
+    // already-flattened rows (no pagination support) - nothing left
+    // for a job's transform to do but unwrap it.
+    transform: (pages) => pages[0],
+    destination: query.destination,
+  };
+}
+
+export { buildJob };

@@ -13,6 +13,7 @@ const targets = [
   // HtmlService requires sidebar templates as standalone .html files at
   // the dist root (referenced by basename), not bundled into code.js.
   { src: 'src/sidebar/connections.html', dest: '.', rename: { stripBase: true } },
+  { src: 'src/sidebar/queries.html', dest: '.', rename: { stripBase: true } },
 ];
 
 export default defineConfig(() => ({

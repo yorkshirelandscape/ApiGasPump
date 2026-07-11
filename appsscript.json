@@ -6,6 +6,11 @@
         "libraryId": "1B7FSrk5Zi6L1rSxxTDgDEUsPzlukDsi4KGuTMorsTQHhGBzBkMun4iDF",
         "userSymbol": "OAuth2",
         "version": "43"
+      },
+      {
+        "libraryId": "1d9SZa1QGSB63w3lE_zCV-Bx7zzhV871qf-Ga-Sb8pYFIoHbz1XJ207wc",
+        "userSymbol": "ImportJSON",
+        "version": "2"
       }
     ]
   },

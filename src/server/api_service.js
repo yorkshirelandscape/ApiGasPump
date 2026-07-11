@@ -60,14 +60,18 @@ class ApiService {
    * (just logs) for jobs whose auth strategy has no interactive
    * authorization step (e.g. HeaderAuth).
    * @param {object} job
+   * @param {string} scriptId The consuming project's own
+   *   ScriptApp.getScriptId() - this is library code, so it can't call
+   *   ScriptApp itself and get a correctly-scoped answer (see
+   *   propertyStore.js for the same class of issue with PropertiesService).
    */
-  static showSidebar(job) {
+  static showSidebar(job, scriptId) {
     const authorizationUrl = job.client.auth.getAuthorizationUrl();
     if (!authorizationUrl) {
       Logger.log(`ApiService: job "${job.id}" does not require interactive authorization.`);
       return;
     }
-    const callbackUri = utils.getCallbackUri();
+    const callbackUri = `https://script.google.com/macros/d/${scriptId}/usercallback`;
     const template = HtmlService.createTemplate(
       '<a href="<?= authorizationUrl ?>" target="_blank">Authorize</a>. ' +
         'Retry when the authorization is complete. ' +
@@ -91,10 +95,11 @@ class ApiService {
    * writes the result to its destination named range. If the job's auth
    * strategy hasn't been authorized yet, shows the sidebar instead.
    * @param {object} job
+   * @param {string} scriptId See showSidebar's JSDoc.
    */
-  static runJob(job) {
+  static runJob(job, scriptId) {
     if (!job.client.auth.hasAccess()) {
-      ApiService.showSidebar(job);
+      ApiService.showSidebar(job, scriptId);
       return;
     }
 
@@ -114,13 +119,14 @@ class ApiService {
    * Runs an array of jobs. A single job's failure is logged and doesn't
    * prevent the rest from running.
    * @param {Array<object>} jobs
+   * @param {string} scriptId See showSidebar's JSDoc.
    * @returns {Array<{id: string, error: Error}>} Any jobs that failed.
    */
-  static runJobs(jobs) {
+  static runJobs(jobs, scriptId) {
     const errors = [];
     for (const job of jobs) {
       try {
-        ApiService.runJob(job);
+        ApiService.runJob(job, scriptId);
       } catch (e) {
         Logger.log(`ApiService: job "${job.id}" failed: ${e.message}`);
         errors.push({ id: job.id, error: e });

@@ -1,0 +1,368 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <base target="_top" />
+    <style>
+      body {
+        font-family: Arial, sans-serif;
+        font-size: 13px;
+        margin: 8px;
+      }
+      h2 {
+        font-size: 15px;
+        margin: 0 0 8px;
+      }
+      .query {
+        border: 1px solid #ccc;
+        border-radius: 4px;
+        padding: 8px;
+        margin-bottom: 8px;
+      }
+      .query .label {
+        font-weight: bold;
+      }
+      .query .meta {
+        color: #666;
+        font-size: 12px;
+        margin-bottom: 6px;
+      }
+      .query button {
+        margin-right: 4px;
+      }
+      .empty {
+        color: #666;
+        font-style: italic;
+      }
+      fieldset {
+        margin-top: 12px;
+      }
+      label {
+        display: block;
+        margin-top: 6px;
+      }
+      input,
+      select,
+      textarea {
+        width: 100%;
+        box-sizing: border-box;
+      }
+      textarea {
+        font-family: monospace;
+        min-height: 60px;
+      }
+      .error {
+        color: #b00020;
+        margin-top: 6px;
+      }
+      .hint {
+        font-weight: normal;
+        color: #666;
+        font-size: 12px;
+      }
+      .options-group label {
+        display: inline-block;
+        width: auto;
+        margin-right: 10px;
+        font-weight: normal;
+      }
+      .options-group input {
+        width: auto;
+      }
+    </style>
+  </head>
+  <body>
+    <h2>Queries</h2>
+    <div id="globalError" class="error" style="display: none"></div>
+    <div id="list"></div>
+    <button id="addButton" type="button">Add query...</button>
+    <button id="runAllButton" type="button">Run all</button>
+
+    <fieldset id="form" style="display: none">
+      <legend id="formLegend">Add query</legend>
+      <label>Name<input id="name" type="text" /></label>
+      <label>
+        Connection
+        <select id="connectionId"></select>
+      </label>
+      <label>Endpoint URL<input id="endpoint" type="text" placeholder="https://api.example.com/graphql" /></label>
+      <label>
+        Method
+        <select id="method">
+          <option value="GET">GET</option>
+          <option value="POST">POST</option>
+          <option value="PUT">PUT</option>
+          <option value="PATCH">PATCH</option>
+          <option value="DELETE">DELETE</option>
+        </select>
+      </label>
+      <label>Payload <span class="hint">(request body, optional)</span><textarea id="payload"></textarea></label>
+      <label
+        >ImportJSON query <span class="hint">(comma-separated paths, "/" for everything)</span
+        ><input id="importJsonQuery" type="text" placeholder="/"
+      /></label>
+      <div class="options-group">
+        ImportJSON options
+        <div>
+          <label><input type="checkbox" id="opt-noInherit" value="noInherit" />noInherit</label>
+          <label><input type="checkbox" id="opt-noTruncate" value="noTruncate" />noTruncate</label>
+          <label><input type="checkbox" id="opt-rawHeaders" value="rawHeaders" />rawHeaders</label>
+          <label><input type="checkbox" id="opt-noHeaders" value="noHeaders" />noHeaders</label>
+          <label><input type="checkbox" id="opt-allHeaders" value="allHeaders" />allHeaders</label>
+          <label><input type="checkbox" id="opt-debugLocation" value="debugLocation" />debugLocation</label>
+        </div>
+      </div>
+      <label>Destination named range<input id="destination" type="text" placeholder="MyQueryData" /></label>
+
+      <div style="margin-top: 10px">
+        <button id="saveButton" type="button">Save</button>
+        <button id="cancelButton" type="button">Cancel</button>
+      </div>
+      <div id="formError" class="error"></div>
+    </fieldset>
+
+    <script>
+      var connections = [];
+      var editingId = null;
+      var importJsonOptionKeys = ['noInherit', 'noTruncate', 'rawHeaders', 'noHeaders', 'allHeaders', 'debugLocation'];
+
+      function byId(id) {
+        return document.getElementById(id);
+      }
+
+      function showGlobalError(message) {
+        var el = byId('globalError');
+        el.textContent = message;
+        el.style.display = 'block';
+      }
+
+      function clearGlobalError() {
+        byId('globalError').style.display = 'none';
+      }
+
+      function connectionName(connectionId) {
+        var match = connections.find(function (c) {
+          return c.id === connectionId;
+        });
+        return match ? match.name || '(unnamed connection)' : '(missing connection)';
+      }
+
+      function refreshAll() {
+        google.script.run
+          .withSuccessHandler(function (list) {
+            connections = list;
+            populateConnectionPicker();
+            loadQueries();
+          })
+          .withFailureHandler(function (error) {
+            showGlobalError('Could not load connections: ' + (error.message || error));
+          })
+          .listConnectionsForPicker();
+      }
+
+      function populateConnectionPicker() {
+        var select = byId('connectionId');
+        select.innerHTML = '';
+        connections.forEach(function (connection) {
+          var option = document.createElement('option');
+          option.value = connection.id;
+          option.textContent = connection.name || '(unnamed connection)';
+          select.appendChild(option);
+        });
+      }
+
+      function loadQueries() {
+        google.script.run
+          .withSuccessHandler(function (list) {
+            clearGlobalError();
+            renderList(list);
+          })
+          .withFailureHandler(function (error) {
+            showGlobalError('Could not load queries: ' + (error.message || error));
+          })
+          .listQueries();
+      }
+
+      function renderList(list) {
+        var container = byId('list');
+        container.innerHTML = '';
+
+        if (list.length === 0) {
+          container.innerHTML = '<div class="empty">No queries configured yet.</div>';
+          return;
+        }
+
+        list.forEach(function (query) {
+          var div = document.createElement('div');
+          div.className = 'query';
+
+          div.innerHTML =
+            '<div class="label"></div>' +
+            '<div class="meta"></div>' +
+            '<button data-action="run">Run</button>' +
+            '<button data-action="edit">Edit</button>' +
+            '<button data-action="delete">Delete</button>';
+
+          div.querySelector('.label').textContent = query.name || '(unnamed query)';
+          div.querySelector('.meta').textContent =
+            connectionName(query.connectionId) + ' · ' + query.method + ' ' + query.endpoint;
+
+          div.querySelector('[data-action="run"]').addEventListener('click', function () {
+            runClicked(query);
+          });
+          div.querySelector('[data-action="edit"]').addEventListener('click', function () {
+            startEdit(query);
+          });
+          div.querySelector('[data-action="delete"]').addEventListener('click', function () {
+            deleteClicked(query);
+          });
+
+          container.appendChild(div);
+        });
+      }
+
+      function resetForm() {
+        byId('name').value = '';
+        byId('endpoint').value = '';
+        byId('method').value = 'GET';
+        byId('payload').value = '';
+        byId('importJsonQuery').value = '/';
+        importJsonOptionKeys.forEach(function (key) {
+          byId('opt-' + key).checked = false;
+        });
+        byId('destination').value = '';
+        byId('formError').textContent = '';
+        if (connections.length > 0) {
+          byId('connectionId').value = connections[0].id;
+        }
+      }
+
+      function startAdd() {
+        if (connections.length === 0) {
+          showGlobalError('Add a connection first (Manage connections...) before adding a query.');
+          return;
+        }
+        editingId = null;
+        resetForm();
+        byId('formLegend').textContent = 'Add query';
+        byId('form').style.display = 'block';
+      }
+
+      function startEdit(query) {
+        editingId = query.id;
+        resetForm();
+        byId('formLegend').textContent = 'Edit query';
+        byId('name').value = query.name || '';
+        byId('connectionId').value = query.connectionId;
+        byId('endpoint').value = query.endpoint || '';
+        byId('method').value = query.method || 'GET';
+        byId('payload').value = query.payload || '';
+        byId('importJsonQuery').value = query.importJsonQuery || '/';
+        (query.importJsonOptions || []).forEach(function (key) {
+          var checkbox = byId('opt-' + key);
+          if (checkbox) {
+            checkbox.checked = true;
+          }
+        });
+        byId('destination').value = query.destination || '';
+        byId('form').style.display = 'block';
+      }
+
+      function cancelForm() {
+        byId('form').style.display = 'none';
+      }
+
+      function saveClicked() {
+        var config = {
+          name: byId('name').value.trim(),
+          connectionId: byId('connectionId').value,
+          endpoint: byId('endpoint').value.trim(),
+          method: byId('method').value,
+          payload: byId('payload').value,
+          importJsonQuery: byId('importJsonQuery').value.trim() || '/',
+          importJsonOptions: importJsonOptionKeys.filter(function (key) {
+            return byId('opt-' + key).checked;
+          }),
+          destination: byId('destination').value.trim(),
+        };
+        if (editingId) {
+          config.id = editingId;
+        }
+
+        if (!config.destination) {
+          byId('formError').textContent = 'Destination named range is required.';
+          return;
+        }
+
+        byId('formError').textContent = '';
+        google.script.run
+          .withSuccessHandler(function (saved) {
+            google.script.run
+              .withSuccessHandler(function () {
+                cancelForm();
+                loadQueries();
+              })
+              .withFailureHandler(function (error) {
+                byId('formError').textContent =
+                  'Query saved, but setting its destination failed: ' + (error.message || error);
+                loadQueries();
+              })
+              .setQueryOrigin(saved.id);
+          })
+          .withFailureHandler(function (error) {
+            byId('formError').textContent = error.message || String(error);
+          })
+          .saveQuery(config);
+      }
+
+      function deleteClicked(query) {
+        var name = query.name || '(unnamed query)';
+        if (!window.confirm('Delete query "' + name + '"?')) {
+          return;
+        }
+        google.script.run
+          .withSuccessHandler(loadQueries)
+          .withFailureHandler(function (error) {
+            showGlobalError('Could not delete query: ' + (error.message || error));
+          })
+          .deleteQuery(query.id);
+      }
+
+      function runClicked(query) {
+        clearGlobalError();
+        google.script.run
+          .withSuccessHandler(function () {
+            window.alert('"' + (query.name || query.id) + '" ran successfully.');
+          })
+          .withFailureHandler(function (error) {
+            showGlobalError('Running "' + (query.name || query.id) + '" failed: ' + (error.message || error));
+          })
+          .runQuery(query.id);
+      }
+
+      function runAllClicked() {
+        clearGlobalError();
+        google.script.run
+          .withSuccessHandler(function (errors) {
+            if (errors.length === 0) {
+              window.alert('All queries ran successfully.');
+            } else {
+              showGlobalError(
+                errors.length + ' quer' + (errors.length === 1 ? 'y' : 'ies') + ' failed - check the execution log.'
+              );
+            }
+          })
+          .withFailureHandler(function (error) {
+            showGlobalError('Could not run queries: ' + (error.message || error));
+          })
+          .runAllQueries();
+      }
+
+      byId('addButton').addEventListener('click', startAdd);
+      byId('runAllButton').addEventListener('click', runAllClicked);
+      byId('saveButton').addEventListener('click', saveClicked);
+      byId('cancelButton').addEventListener('click', cancelForm);
+
+      refreshAll();
+    </script>
+  </body>
+</html>

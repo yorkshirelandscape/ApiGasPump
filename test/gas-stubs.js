@@ -148,6 +148,18 @@ function createScriptAppStub() {
   return { getScriptId: jest.fn(() => 'fake-script-id') };
 }
 
+/**
+ * @param {Array<Array<*>>} [rows] The flattened rows ImportJSONAdvanced
+ *   should return - defaults to a trivial one-column, one-row table.
+ */
+function createImportJsonStub(rows = [['header'], ['value']]) {
+  return {
+    ImportJSONAdvanced: jest.fn(() => rows),
+    includeXPath_: jest.fn(),
+    defaultTransform_: jest.fn(),
+  };
+}
+
 function createLoggerStub() {
   return { log: jest.fn() };
 }
@@ -187,7 +199,7 @@ function createUtilitiesStub() {
 /**
  * Installs minimal GAS global stubs for a test. Call in beforeEach so
  * each test gets fresh, isolated state.
- * @param {{urlFetchResponses?: Array, oauth2?: object}} [overrides]
+ * @param {{urlFetchResponses?: Array, oauth2?: object, importJsonRows?: Array<Array<*>>}} [overrides]
  * @returns {object} The installed stubs, for making assertions against.
  */
 function installGasStubs(overrides = {}) {
@@ -200,6 +212,7 @@ function installGasStubs(overrides = {}) {
     ScriptApp: createScriptAppStub(),
     Logger: createLoggerStub(),
     Utilities: createUtilitiesStub(),
+    ImportJSON: createImportJsonStub(overrides.importJsonRows),
   };
   Object.assign(globalThis, stubs);
   return stubs;

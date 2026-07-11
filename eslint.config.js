@@ -29,6 +29,7 @@ export default [
       globals: {
         OAuth1: true,
         OAuth2: true,
+        ImportJSON: true,
         google: true,
         ...globals.node,
         ...googleappsscript.environments.googleappsscript.globals,
