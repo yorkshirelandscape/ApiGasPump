@@ -18,7 +18,7 @@ function onOpen() {
  * Opens the Configuration sidebar (Connections and Queries, as tabs).
  */
 function showConfigurationSidebar() {
-  const html = HtmlService.createHtmlOutputFromFile('configuration').setTitle('Configuration');
+  const html = HtmlService.createHtmlOutputFromFile('configuration').setTitle('ApiGasPump');
   SpreadsheetApp.getUi().showSidebar(html);
 }
 
