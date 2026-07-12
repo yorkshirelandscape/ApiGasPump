@@ -19,10 +19,14 @@ function findConnection(id, stores) {
  * @param {{user: GoogleAppsScript.Properties.Properties, script: GoogleAppsScript.Properties.Properties}} stores
  * @returns {object} A small status summary for display - {} for a
  *   no-auth connection, {hasSecret} for header-auth, {authorized} for
- *   OAuth2. Never throws - a broken/unreachable OAuth2 service (or any
- *   other status-check failure) for one connection shouldn't take the
- *   whole list down with it; {error} is returned instead so the caller
- *   can still show every other connection.
+ *   OAuth2 (a fast, local-only estimate - see OAuth2Auth.isAuthorizedLocally,
+ *   deliberately not the network-capable hasAccess(), since this runs
+ *   once per OAuth2 connection every time the list loads and a real
+ *   refresh call per connection would be a noticeable delay). Never
+ *   throws - a broken/unreachable OAuth2 service (or any other
+ *   status-check failure) for one connection shouldn't take the whole
+ *   list down with it; {error} is returned instead so the caller can
+ *   still show every other connection.
  */
 function computeStatus(connection, stores) {
   try {
@@ -30,7 +34,7 @@ function computeStatus(connection, stores) {
       return { hasSecret: Boolean(buildAuth(connection, stores).getValue()) };
     }
     if (connection.authType === 'oauth2') {
-      return { authorized: buildAuth(connection, stores).hasAccess() };
+      return { authorized: buildAuth(connection, stores).isAuthorizedLocally() };
     }
     return {};
   } catch (e) {

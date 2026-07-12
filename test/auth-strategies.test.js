@@ -44,6 +44,49 @@ describe('OAuth2Auth', () => {
     expect(auth().hasAccess()).toBe(true);
   });
 
+  it('isAuthorizedLocally is true for a token that expires well in the future', () => {
+    expect(auth().isAuthorizedLocally()).toBe(true);
+  });
+
+  it('isAuthorizedLocally is false when no token is stored at all', async () => {
+    jest.resetModules();
+    const stubs = installGasStubs({ oauth2: { token: null } });
+    stores = makeStores(stubs);
+    ({ OAuth2Auth } = await import('../src/server/api/auth/OAuth2Auth.js'));
+
+    expect(auth().isAuthorizedLocally()).toBe(false);
+  });
+
+  it('isAuthorizedLocally is false once expiresAt is within the 60-second buffer', async () => {
+    jest.resetModules();
+    const nowSeconds = Math.floor(Date.now() / 1000);
+    const stubs = installGasStubs({ oauth2: { token: { access_token: 'tok', expiresAt: nowSeconds + 30 } } });
+    stores = makeStores(stubs);
+    ({ OAuth2Auth } = await import('../src/server/api/auth/OAuth2Auth.js'));
+
+    expect(auth().isAuthorizedLocally()).toBe(false);
+  });
+
+  it('isAuthorizedLocally supports the legacy granted_time/expires_in shape', async () => {
+    jest.resetModules();
+    const nowSeconds = Math.floor(Date.now() / 1000);
+    const stubs = installGasStubs({
+      oauth2: { token: { access_token: 'tok', granted_time: nowSeconds - 10, expires_in: 3600 } },
+    });
+    stores = makeStores(stubs);
+    ({ OAuth2Auth } = await import('../src/server/api/auth/OAuth2Auth.js'));
+
+    expect(auth().isAuthorizedLocally()).toBe(true);
+  });
+
+  it('isAuthorizedLocally never calls hasAccess (no network refresh attempt)', () => {
+    const instance = auth();
+
+    instance.isAuthorizedLocally();
+
+    expect(instance.service.hasAccess).not.toHaveBeenCalled();
+  });
+
   it('reset delegates to the underlying OAuth2 service', () => {
     const instance = auth();
     instance.reset();

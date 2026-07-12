@@ -53,7 +53,18 @@ function createUrlFetchAppStub(responses = []) {
   return { fetch };
 }
 
-function createOAuth2Stub({ hasAccess = true, accessToken = 'fake-token' } = {}) {
+/**
+ * @param {?boolean} [token] The value getToken() should return - defaults
+ *   to a token that expires an hour from now when hasAccess is true, or
+ *   null (no stored token) when hasAccess is false. Pass an explicit
+ *   object (e.g. with an already-past expiresAt) to test isAuthorizedLocally()
+ *   scenarios independently of hasAccess.
+ */
+function createOAuth2Stub({ hasAccess = true, accessToken = 'fake-token', token } = {}) {
+  const defaultToken = hasAccess
+    ? { access_token: accessToken, expiresAt: Math.floor(Date.now() / 1000) + 3600 }
+    : null;
+  const resolvedToken = token !== undefined ? token : defaultToken;
   const services = new Map();
   const makeService = (name) => {
     const service = {
@@ -67,6 +78,7 @@ function createOAuth2Stub({ hasAccess = true, accessToken = 'fake-token' } = {})
       setPropertyStore: jest.fn(() => service),
       hasAccess: jest.fn(() => hasAccess),
       getAccessToken: jest.fn(() => accessToken),
+      getToken: jest.fn(() => resolvedToken),
       getAuthorizationUrl: jest.fn(() => `https://example.com/authorize?service=${name}`),
       reset: jest.fn(),
       handleCallback: jest.fn(() => true),

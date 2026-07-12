@@ -192,7 +192,7 @@ describe('connections server functions', () => {
     const originalCreateService = globalThis.OAuth2.createService;
     globalThis.OAuth2.createService = jest.fn((name) => {
       const service = originalCreateService(name);
-      service.hasAccess = jest.fn(() => {
+      service.getToken = jest.fn(() => {
         throw new Error('boom');
       });
       return service;

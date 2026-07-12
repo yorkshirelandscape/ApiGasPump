@@ -63,6 +63,46 @@ class OAuth2Auth {
     return this.service.hasAccess();
   }
 
+  /**
+   * A fast, local-only estimate of authorization status - reads the
+   * stored token's own expiry directly (apps-script-oauth2's own
+   * Service_.getToken() is a pure PropertiesService/cache read, never
+   * a network call) instead of calling hasAccess(), which can trigger
+   * a real network call to refresh an expired token. Mirrors the same
+   * expiry math (and 60-second buffer) apps-script-oauth2's own
+   * Service_.isExpired_() uses internally, so it agrees with hasAccess()
+   * in the common case - except it never attempts a refresh, so it can
+   * occasionally still say "authorized" for a few seconds after a token
+   * has genuinely gone stale, right up until the next real request
+   * refreshes or fails. That's an accepted tradeoff for display-only
+   * status checks (e.g. a sidebar/menu list) where a network round trip
+   * per connection would be a noticeable, unnecessary delay - anything
+   * that's about to actually use the connection should keep calling
+   * hasAccess() instead, not this. Doesn't check an id_token's own JWT
+   * expiry (unlike isExpired_()) - decoding that requires a private
+   * library function this can't reach across the Library boundary; not
+   * a gap for a plain access-token-only flow like this project's.
+   * @returns {boolean} true if a token is stored and doesn't look
+   *   expired - false if there's no token at all, or it does.
+   */
+  isAuthorizedLocally() {
+    const token = this.service.getToken();
+    if (!token) {
+      return false;
+    }
+    const nowSeconds = Math.floor(Date.now() / 1000);
+    const bufferSeconds = 60;
+
+    if (token.expiresAt && token.expiresAt - nowSeconds < bufferSeconds) {
+      return false;
+    }
+    const expiresIn = token.expires_in_sec || token.expires_in || token.expires;
+    if (expiresIn && token.granted_time && token.granted_time + Number(expiresIn) - nowSeconds < bufferSeconds) {
+      return false;
+    }
+    return true;
+  }
+
   getAuthorizationUrl() {
     return this.service.getAuthorizationUrl();
   }
