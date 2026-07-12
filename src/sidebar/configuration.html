@@ -151,12 +151,12 @@
       <div id="globalError" class="error" style="display: none"></div>
 
       <div class="tabs">
-        <button id="tab-connections" class="tab-button active" type="button">Connections</button>
-        <button id="tab-queries" class="tab-button" type="button">Queries</button>
+        <button id="tab-queries" class="tab-button active" type="button">Queries</button>
+        <button id="tab-connections" class="tab-button" type="button">Connections</button>
       </div>
       <button id="refreshButton" type="button" style="margin-bottom: 8px">Refresh</button>
 
-      <div id="connections-tab">
+      <div id="connections-tab" style="display: none">
         <div id="conn-list"></div>
         <button id="conn-addButton" type="button">Add connection</button>
 
@@ -212,7 +212,7 @@
         </fieldset>
       </div>
 
-      <div id="queries-tab" style="display: none">
+      <div id="queries-tab">
         <div id="query-list"></div>
         <button id="query-addButton" type="button">Add query</button>
         <button id="query-runAllButton" type="button">Run all</button>
@@ -911,6 +911,24 @@
         refreshQueriesTab();
       }
 
+      // Queries is the default starting tab - it's where returning users
+      // spend most of their time - except on first open with no
+      // connections configured yet, where there's nothing useful to do
+      // on the Queries tab until at least one connection exists.
+      function openDefaultTab() {
+        google.script.run
+          .withSuccessHandler(function (list) {
+            clearGlobalError();
+            renderConnectionsList(list);
+            switchTab(list.length === 0 ? 'connections' : 'queries');
+          })
+          .withFailureHandler(function (error) {
+            showGlobalError('Could not load connections: ' + (error.message || error));
+            switchTab('connections');
+          })
+          .listConnections();
+      }
+
       byId('tab-connections').addEventListener('click', function () {
         switchTab('connections');
       });
@@ -959,7 +977,7 @@
         })
         .getOAuth2CallbackUri();
 
-      refreshAll();
+      openDefaultTab();
     </script>
   </body>
 </html>
