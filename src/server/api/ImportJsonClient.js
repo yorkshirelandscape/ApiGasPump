@@ -112,8 +112,8 @@ class ImportJsonClient {
    * a "variables" object for this to work - true of any GraphQL POST
    * body). Every page's records get concatenated into one combined
    * list *before* expandArrays/ImportJSON ever see any of them, so
-   * column-naming decisions (and eventually collision resolution) can
-   * be made from the whole dataset, not page-by-page. Leaving
+   * column-naming and collision-resolution decisions (see #flattenAll)
+   * are made from the whole dataset, not page-by-page. Leaving
    * paginationPageInfoPath unset means a single page, same as before.
    */
   run(queryDef, variables = {}) {
@@ -189,12 +189,13 @@ class ImportJsonClient {
    * if it's already an array of objects, or the first array of objects
    * reached while descending through wrapper objects otherwise (e.g. a
    * GraphQL response whose actual records sit a level or two below a
-   * shared "data"/query-name wrapper) - and replaces each record with
-   * a fully flattened version of itself (see #flattenRecord). Anything
-   * outside that array (wrapper objects around it) is left untouched,
-   * so ImportJSON's own native walk still handles it normally,
-   * including inheriting any wrapper-level sibling fields down into
-   * every row the way it always has.
+   * shared "data"/query-name wrapper) - and replaces the whole array
+   * with a fully flattened version, deciding every record's column
+   * names together (see #flattenAll). Anything outside that array
+   * (wrapper objects around it) is left untouched, so ImportJSON's own
+   * native walk still handles it normally, including inheriting any
+   * wrapper-level sibling fields down into every row the way it always
+   * has.
    *
    * This exists because ImportJSON's flattener starts a new row for
    * every element of an array-of-objects it walks into, at any depth -
@@ -209,7 +210,7 @@ class ImportJsonClient {
       if (!ImportJsonClient.#isObjectArray(value)) {
         return value;
       }
-      return value.map((record) => ImportJsonClient.#flattenRecord(record));
+      return ImportJsonClient.#flattenAll(value);
     }
     if (ImportJsonClient.#isObject(value)) {
       const out = {};
@@ -222,67 +223,182 @@ class ImportJsonClient {
   }
 
   /**
-   * Fully flattens one record into a single-level plain object - every
-   * value a scalar, every key already the final header name - so
-   * ImportJSON never re-derives a "parent field field" chain for it.
-   * Naming rules:
-   *   - An ordinary (non-array) nested field's header is just its own
-   *     leaf name, no matter how deep the nesting - "slot.venue.name"
-   *     becomes the column "name", not "Slot Venue Name".
-   *   - An array field's elements become "field.#" (1-based) if the
-   *     element is a scalar, or "parent.#.<leafName>" for each of the
-   *     element's own leaf fields if it's an object - recursing the
-   *     same leaf-name-only rule inside it. A further nested array
-   *     inside that element composes onto the same prefix rather than
-   *     resetting it (e.g. "sessions.1.tags.2").
-   * Throws if two different fields would collide onto the same final
-   * key, rather than silently letting one clobber the other in the
-   * output - e.g. two differently-nested fields that both happen to
-   * be named "name". TODO: resolve collisions with a parent-qualified
-   * name instead of throwing, decided from the whole record set's
-   * aggregate shape (not just one record) now that run() collects
-   * every page before flattening - not yet built.
+   * Fully flattens every record at once into an array of single-level
+   * plain objects (every value a scalar, every key already the final
+   * header name) - deciding every column's name from the *whole*
+   * record set together, not one record at a time, so a field only
+   * shows up qualified where the aggregate genuinely needs it to, and
+   * consistently across every row regardless of which record or page
+   * it came from.
+   *
+   * Naming, in two steps:
+   *
+   *  1. Collision resolution: an ordinary (non-array) nested field
+   *     normally gets just its own leaf name ("slot.venue.name"
+   *     becomes the column "name"). If two *different* fields would
+   *     collide onto the same leaf name anywhere in the whole record
+   *     set, every one of them gets qualified by its own immediate
+   *     parent instead ("venue.name", "gm.name") - except a field that
+   *     sits directly on a record itself, which always keeps the bare
+   *     name (it never has to share). An array field's elements are
+   *     always qualified this way regardless of collisions, since
+   *     multiple elements of the same array would otherwise collide
+   *     with each other within one record: "field.#" (1-based) for a
+   *     scalar element, "parent.#.<leafName>" for an object element
+   *     (applying this same collision rule to the leaves inside it, so
+   *     a nested array inside an element composes onto the same
+   *     prefix rather than resetting it, e.g. "sessions.1.tags.2").
+   *
+   *  2. Simplification: a field that ended up qualified gets checked
+   *     against every occurrence of its same parent anywhere in the
+   *     whole record set - if that parent *never* has any property
+   *     other than the one being qualified (e.g. every "gm" object
+   *     anywhere only ever has "name"), the qualifying suffix is
+   *     dropped and every occurrence uses just the parent's own name
+   *     instead ("gm.name" -> "gm", "players.1.name" -> "players.1").
+   *     If even one occurrence anywhere in the whole dataset has an
+   *     extra property, every occurrence keeps the full qualified
+   *     form, even the ones that individually only had the one
+   *     property - e.g. if any player anywhere also has a "title",
+   *     every player's name column stays "players.#.name", not just
+   *     that one player's.
+   *
+   * A final check still throws if two different fields somehow still
+   * land on the same computed key, rather than silently letting one
+   * clobber the other - should be unreachable for any normal schema,
+   * since qualifiers are built from real distinguishing field names,
+   * but it's cheap insurance against a shape this hasn't seen yet.
    */
-  static #flattenRecord(record) {
-    const flat = {};
-    ImportJsonClient.#collectObject(record, '', flat);
-    return flat;
+  static #flattenAll(records) {
+    const occurrences = [];
+    const familyDirectKeys = new Map();
+    records.forEach((record, recordIndex) => {
+      ImportJsonClient.#walkObject(record, null, false, recordIndex, occurrences, familyDirectKeys);
+    });
+
+    const finalKeys = ImportJsonClient.#resolveNames(occurrences, familyDirectKeys);
+
+    const flatRecords = records.map(() => ({}));
+    for (const occ of occurrences) {
+      const key = finalKeys.get(occ) ?? occ.qualifier;
+      ImportJsonClient.#assign(flatRecords[occ.recordIndex], key, occ.value);
+    }
+    return flatRecords;
   }
 
-  static #collectObject(object, prefix, flat) {
+  static #walkObject(object, qualifier, isArrayQualifier, recordIndex, occurrences, familyDirectKeys) {
     for (const key of Object.keys(object)) {
       const value = object[key];
       if (Array.isArray(value)) {
-        ImportJsonClient.#collectArray(value, prefix ? `${prefix}.${key}` : key, flat);
+        ImportJsonClient.#walkArray(value, qualifier, key, recordIndex, occurrences, familyDirectKeys);
       } else if (ImportJsonClient.#isObject(value)) {
-        // Ordinary nesting never extends the prefix - only descending
-        // into another array does (see #collectArray) - so a leaf
-        // stays named after just itself, however deep it's buried.
-        ImportJsonClient.#collectObject(value, prefix, flat);
+        // Ordinary nesting: the nearest containing object's own key
+        // becomes the qualifier-if-ever-needed, overriding any earlier
+        // one - only an array crossing (below) sticks once set.
+        const nextQualifier = isArrayQualifier ? qualifier : key;
+        if (!isArrayQualifier) {
+          ImportJsonClient.#recordFamilyKeys(familyDirectKeys, key, value);
+        }
+        ImportJsonClient.#walkObject(
+          value,
+          nextQualifier,
+          isArrayQualifier,
+          recordIndex,
+          occurrences,
+          familyDirectKeys
+        );
       } else {
-        ImportJsonClient.#setLeaf(flat, prefix ? `${prefix}.${key}` : key, value);
+        occurrences.push({ recordIndex, bareLeaf: key, qualifier, isArrayQualifier, value });
       }
     }
   }
 
-  static #collectArray(array, arrayPrefix, flat) {
+  static #walkArray(array, parentQualifier, fieldName, recordIndex, occurrences, familyDirectKeys) {
+    const base = parentQualifier ? `${parentQualifier}.${fieldName}` : fieldName;
     array.forEach((item, index) => {
-      const itemPrefix = `${arrayPrefix}.${index + 1}`;
+      const itemQualifier = `${base}.${index + 1}`;
       if (ImportJsonClient.#isObject(item)) {
-        ImportJsonClient.#collectObject(item, itemPrefix, flat);
+        ImportJsonClient.#recordFamilyKeys(familyDirectKeys, ImportJsonClient.#family(base), item);
+        ImportJsonClient.#walkObject(item, itemQualifier, true, recordIndex, occurrences, familyDirectKeys);
       } else {
-        ImportJsonClient.#setLeaf(flat, itemPrefix, item);
+        // A scalar array element has no property name of its own -
+        // "field.#" is already the final, simplest possible form.
+        occurrences.push({
+          recordIndex,
+          bareLeaf: null,
+          qualifier: itemQualifier,
+          isArrayQualifier: true,
+          value: item,
+        });
       }
     });
   }
 
-  static #setLeaf(flat, key, value) {
+  static #recordFamilyKeys(familyDirectKeys, family, object) {
+    if (!familyDirectKeys.has(family)) {
+      familyDirectKeys.set(family, new Set());
+    }
+    const keys = familyDirectKeys.get(family);
+    for (const key of Object.keys(object)) {
+      keys.add(key);
+    }
+  }
+
+  static #resolveNames(occurrences, familyDirectKeys) {
+    const named = occurrences.filter((occ) => occ.bareLeaf !== null);
+    const finalKeys = new Map();
+
+    const byBareLeaf = new Map();
+    for (const occ of named) {
+      if (!byBareLeaf.has(occ.bareLeaf)) {
+        byBareLeaf.set(occ.bareLeaf, []);
+      }
+      byBareLeaf.get(occ.bareLeaf).push(occ);
+    }
+
+    for (const [bareLeaf, occs] of byBareLeaf) {
+      const hasDirect = occs.some((occ) => occ.qualifier === null);
+      const ordinaryQualifiers = new Set(
+        occs.filter((occ) => occ.qualifier !== null && !occ.isArrayQualifier).map((occ) => occ.qualifier)
+      );
+      const soleOrdinaryOccupant =
+        !hasDirect && ordinaryQualifiers.size === 1 && !occs.some((occ) => occ.isArrayQualifier);
+
+      for (const occ of occs) {
+        finalKeys.set(occ, occ.qualifier === null || soleOrdinaryOccupant ? bareLeaf : `${occ.qualifier}.${bareLeaf}`);
+      }
+    }
+
+    for (const occ of named) {
+      if (finalKeys.get(occ) === occ.bareLeaf) {
+        continue; // stayed bare - nothing qualified, nothing to simplify
+      }
+      const directKeys = familyDirectKeys.get(ImportJsonClient.#family(occ.qualifier));
+      if (directKeys && directKeys.size === 1) {
+        finalKeys.set(occ, occ.qualifier);
+      }
+    }
+
+    return finalKeys;
+  }
+
+  static #assign(flat, key, value) {
     if (Object.prototype.hasOwnProperty.call(flat, key)) {
       throw new Error(
         `ImportJsonClient: two fields both map to the column "${key}" - rename one of them (or its parent) to avoid clobbering data.`
       );
     }
     flat[key] = value;
+  }
+
+  // Strips array-index segments so every element of the same array
+  // (players.1, players.2, ...) is judged as one "family" together,
+  // rather than each index getting its own independent decision.
+  static #family(qualifier) {
+    return qualifier
+      .split('.')
+      .filter((segment) => !/^\d+$/.test(segment))
+      .join('.');
   }
 
   static #isObject(value) {

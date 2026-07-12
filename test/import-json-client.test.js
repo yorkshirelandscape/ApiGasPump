@@ -173,7 +173,7 @@ describe('ImportJsonClient', () => {
       expect(rootObject).toEqual([{ id: 1, 'tags.1': 'x', 'tags.2': 'y' }]);
     });
 
-    it("pivots an array field's object elements into parent.#.field columns, one per record", () => {
+    it("pivots an array field's object elements into parent.# columns when every element is single-property", () => {
       stubs = installGasStubs({
         urlFetchResponses: [
           {
@@ -195,9 +195,30 @@ describe('ImportJsonClient', () => {
 
       const [rootObject] = importJson.parseJSONObject.mock.calls[0];
       expect(rootObject).toEqual([
-        { id: 1, 'players.1.name': 'A', 'players.2.name': 'B' },
-        { id: 2, 'players.1.name': 'C' },
+        { id: 1, 'players.1': 'A', 'players.2': 'B' },
+        { id: 2, 'players.1': 'C' },
       ]);
+    });
+
+    it('keeps the parent.#.field form when even one element anywhere in the whole dataset has an extra property', () => {
+      stubs = installGasStubs({
+        urlFetchResponses: [
+          {
+            text: JSON.stringify([{ players: [{ name: 'A' }] }, { players: [{ name: 'B', title: 'Captain' }] }]),
+          },
+        ],
+      });
+      importJson = stubs.ImportJSON;
+      const client = new ImportJsonClient({
+        id: 'test',
+        baseEndpoint: 'https://example.com/graphql',
+        auth: fakeAuth(),
+      });
+
+      client.request();
+
+      const [rootObject] = importJson.parseJSONObject.mock.calls[0];
+      expect(rootObject).toEqual([{ 'players.1.name': 'A' }, { 'players.1.name': 'B', 'players.1.title': 'Captain' }]);
     });
 
     it('composes prefixes through a nested array inside a pivoted array element', () => {
@@ -217,17 +238,38 @@ describe('ImportJsonClient', () => {
       expect(rootObject).toEqual([{ 'players.1.name': 'A', 'players.1.tags.1': 'x', 'players.1.tags.2': 'y' }]);
     });
 
-    it('throws when two different fields would collide onto the same column, instead of clobbering one', () => {
+    it('resolves colliding leaf names by qualifying with the immediate parent, simplified since each parent is single-property', () => {
       stubs = installGasStubs({
         urlFetchResponses: [{ text: JSON.stringify([{ event: { name: 'Con' }, venue: { name: 'Hall A' } }]) }],
       });
+      importJson = stubs.ImportJSON;
       const client = new ImportJsonClient({
         id: 'test',
         baseEndpoint: 'https://example.com/graphql',
         auth: fakeAuth(),
       });
 
-      expect(() => client.request()).toThrow(/two fields both map to the column "name"/);
+      client.request();
+
+      const [rootObject] = importJson.parseJSONObject.mock.calls[0];
+      expect(rootObject).toEqual([{ event: 'Con', venue: 'Hall A' }]);
+    });
+
+    it('a field sitting directly on the record always keeps the bare name; a colliding nested field yields to it', () => {
+      stubs = installGasStubs({
+        urlFetchResponses: [{ text: JSON.stringify([{ name: 'Friday Night', venue: { name: 'Hall A' } }]) }],
+      });
+      importJson = stubs.ImportJSON;
+      const client = new ImportJsonClient({
+        id: 'test',
+        baseEndpoint: 'https://example.com/graphql',
+        auth: fakeAuth(),
+      });
+
+      client.request();
+
+      const [rootObject] = importJson.parseJSONObject.mock.calls[0];
+      expect(rootObject).toEqual([{ name: 'Friday Night', venue: 'Hall A' }]);
     });
 
     it('opts out of expansion with expandArrays: false, keeping ImportJSON-native nested structure/headers', () => {
