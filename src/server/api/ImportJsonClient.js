@@ -64,7 +64,14 @@ class ImportJsonClient {
       rootObject = ImportJsonClient.#expand(rootObject);
     }
 
-    return ImportJSON.parseJSONObject(rootObject, query, options, ImportJSON.includeXPath, ImportJSON.defaultTransform);
+    const rows = ImportJSON.parseJSONObject(
+      rootObject,
+      query,
+      options,
+      ImportJSON.includeXPath,
+      ImportJSON.defaultTransform
+    );
+    return ImportJsonClient.#stripLeadingSlash(rows, options);
   }
 
   #fetchAndParse(method, body) {
@@ -161,7 +168,24 @@ class ImportJsonClient {
       ImportJSON.includeXPath,
       ImportJSON.defaultTransform
     );
-    return [rows];
+    return [ImportJsonClient.#stripLeadingSlash(rows, options)];
+  }
+
+  // ImportJSON's rawHeaders option skips its own common-prefix-stripping
+  // step along with the title-casing it's actually meant to disable
+  // (both gated by the same condition in defaultTransform) - since every
+  // header path starts from an empty root ("" + "/" + key), that leaves
+  // a leading "/" on every header when rawHeaders is set. Strip it
+  // ourselves rather than touch the shared ImportJSON library for this.
+  // A no-op when rawHeaders isn't set (already stripped by ImportJSON's
+  // own prefix removal) or when noHeaders means there's no header row.
+  static #stripLeadingSlash(rows, options) {
+    const optionList = (options || '').split(',').map((o) => o.trim());
+    if (rows.length === 0 || optionList.includes('noHeaders')) {
+      return rows;
+    }
+    rows[0] = rows[0].map((header) => (typeof header === 'string' ? header.replace(/^\//, '') : header));
+    return rows;
   }
 
   static #withCursor(bodyText, variableName, cursor) {

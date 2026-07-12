@@ -288,6 +288,40 @@ describe('ImportJsonClient', () => {
       const [rootObject] = importJson.parseJSONObject.mock.calls[0];
       expect(rootObject).toEqual([{ id: 1, players: [{ name: 'A' }] }]);
     });
+
+    it('strips the leading slash rawHeaders otherwise leaves on every header', () => {
+      stubs = installGasStubs({
+        importJsonRows: [
+          ['/name', '/players.1.name'],
+          ['Friday', 'A'],
+        ],
+      });
+      const client = new ImportJsonClient({
+        id: 'test',
+        baseEndpoint: 'https://example.com/graphql',
+        auth: fakeAuth(),
+      });
+
+      const result = client.request({ options: 'rawHeaders' });
+
+      expect(result[0]).toEqual(['name', 'players.1.name']);
+      expect(result[1]).toEqual(['Friday', 'A']);
+    });
+
+    it('leaves rows untouched when noHeaders means there is no header row to strip', () => {
+      stubs = installGasStubs({
+        importJsonRows: [['/not/a/header', 'A']],
+      });
+      const client = new ImportJsonClient({
+        id: 'test',
+        baseEndpoint: 'https://example.com/graphql',
+        auth: fakeAuth(),
+      });
+
+      const result = client.request({ options: 'rawHeaders,noHeaders' });
+
+      expect(result[0]).toEqual(['/not/a/header', 'A']);
+    });
   });
 
   describe('run', () => {
