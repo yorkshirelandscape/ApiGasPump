@@ -322,6 +322,49 @@ describe('ImportJsonClient', () => {
 
       expect(result[0]).toEqual(['/not/a/header', 'A']);
     });
+
+    it("groups an array family's columns together (sorted by index, then field) even when a later element is only discovered on a later record", () => {
+      stubs = installGasStubs({
+        urlFetchResponses: [
+          {
+            text: JSON.stringify([
+              { links: [{ text: 'a', url: 'b' }], foo: 1, bar: 2 },
+              {
+                links: [
+                  { text: 'c', url: 'd' },
+                  { text: 'e', url: 'f' },
+                ],
+                foo: 3,
+                bar: 4,
+              },
+            ]),
+          },
+        ],
+      });
+      importJson = stubs.ImportJSON;
+      const client = new ImportJsonClient({
+        id: 'test',
+        baseEndpoint: 'https://example.com/graphql',
+        auth: fakeAuth(),
+      });
+
+      client.request();
+
+      const [rootObject] = importJson.parseJSONObject.mock.calls[0];
+      const expectedOrder = ['links.1.text', 'links.1.url', 'links.2.text', 'links.2.url', 'foo', 'bar'];
+      expect(Object.keys(rootObject[0])).toEqual(expectedOrder);
+      expect(Object.keys(rootObject[1])).toEqual(expectedOrder);
+      expect(rootObject[0]).toMatchObject({ 'links.1.text': 'a', 'links.1.url': 'b', foo: 1, bar: 2 });
+      expect(rootObject[0]['links.2.text']).toBeUndefined();
+      expect(rootObject[1]).toMatchObject({
+        'links.1.text': 'c',
+        'links.1.url': 'd',
+        'links.2.text': 'e',
+        'links.2.url': 'f',
+        foo: 3,
+        bar: 4,
+      });
+    });
   });
 
   describe('run', () => {

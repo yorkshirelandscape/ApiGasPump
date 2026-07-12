@@ -292,6 +292,25 @@ class ImportJsonClient {
    * clobber the other - should be unreachable for any normal schema,
    * since qualifiers are built from real distinguishing field names,
    * but it's cheap insurance against a shape this hasn't seen yet.
+   *
+   * Column order: ImportJSON assigns each header a position the first
+   * time it sees that column, scanning records in order - so a column
+   * that only exists on a later record (e.g. a second "links" entry
+   * some records don't have) lands *after* unrelated columns that
+   * happened to appear on an earlier record, splitting one array
+   * family's columns apart instead of keeping them together. Rather
+   * than post-process ImportJSON's output (its header text may have
+   * been title-cased, so it can't be reliably matched back to our own
+   * key strings), every record is given *every* known column - in one
+   * precomputed order, grouping each array family's columns together
+   * (sorted by index, then by each element's own field order) at the
+   * position where that family first appears - with `undefined` for
+   * whichever ones a given record doesn't actually have. ImportJSON
+   * treats a present-but-undefined value exactly like an absent one
+   * (both hit its own null-coalescing/inherit logic), so this changes
+   * nothing about the data - only guarantees the first record already
+   * defines every column, so ImportJSON's own discovery order already
+   * matches the order this method decided, no reordering needed after.
    */
   static #flattenAll(records) {
     const occurrences = [];
@@ -301,13 +320,97 @@ class ImportJsonClient {
     });
 
     const finalKeys = ImportJsonClient.#resolveNames(occurrences, familyDirectKeys);
+    const columnOrder = ImportJsonClient.#computeColumnOrder(occurrences, finalKeys);
 
-    const flatRecords = records.map(() => ({}));
+    const valuesByRecord = records.map(() => new Map());
     for (const occ of occurrences) {
       const key = finalKeys.get(occ) ?? occ.qualifier;
-      ImportJsonClient.#assign(flatRecords[occ.recordIndex], key, occ.value);
+      const values = valuesByRecord[occ.recordIndex];
+      if (values.has(key)) {
+        throw new Error(
+          `ImportJsonClient: two fields both map to the column "${key}" - rename one of them (or its parent) to avoid clobbering data.`
+        );
+      }
+      values.set(key, occ.value);
     }
-    return flatRecords;
+
+    return valuesByRecord.map((values) => {
+      const flat = {};
+      for (const key of columnOrder) {
+        flat[key] = values.get(key);
+      }
+      return flat;
+    });
+  }
+
+  // Decides the order columns should appear in: each array family's
+  // columns are grouped together (sorted by index, then by the order
+  // each field first appears within one element) at the position where
+  // that family's first column would otherwise have appeared;
+  // everything else keeps its own natural first-seen order untouched.
+  static #computeColumnOrder(occurrences, finalKeys) {
+    const familyMembers = new Map(); // family -> Map(key -> {index, leafOrder})
+    const leafOrderByFamily = new Map(); // family -> Map(bareLeaf -> order)
+
+    for (const occ of occurrences) {
+      if (!occ.isArrayQualifier) {
+        continue;
+      }
+      const key = finalKeys.get(occ) ?? occ.qualifier;
+      const family = ImportJsonClient.#family(occ.qualifier);
+      const index = Number(occ.qualifier.split('.').pop());
+      const leaf = occ.bareLeaf ?? '';
+
+      if (!leafOrderByFamily.has(family)) {
+        leafOrderByFamily.set(family, new Map());
+      }
+      const leafOrders = leafOrderByFamily.get(family);
+      if (!leafOrders.has(leaf)) {
+        leafOrders.set(leaf, leafOrders.size);
+      }
+
+      if (!familyMembers.has(family)) {
+        familyMembers.set(family, new Map());
+      }
+      familyMembers.get(family).set(key, { index, leaf });
+    }
+
+    const order = [];
+    const seenKeys = new Set();
+    const emittedFamilies = new Set();
+
+    for (const occ of occurrences) {
+      const key = finalKeys.get(occ) ?? occ.qualifier;
+      if (seenKeys.has(key)) {
+        continue;
+      }
+
+      if (!occ.isArrayQualifier) {
+        seenKeys.add(key);
+        order.push(key);
+        continue;
+      }
+
+      const family = ImportJsonClient.#family(occ.qualifier);
+      if (emittedFamilies.has(family)) {
+        continue;
+      }
+      emittedFamilies.add(family);
+
+      const leafOrders = leafOrderByFamily.get(family);
+      const members = [...familyMembers.get(family).entries()].sort(([, a], [, b]) => {
+        if (a.index !== b.index) {
+          return a.index - b.index;
+        }
+        return leafOrders.get(a.leaf) - leafOrders.get(b.leaf);
+      });
+      for (const [memberKey] of members) {
+        seenKeys.add(memberKey);
+        order.push(memberKey);
+      }
+    }
+
+    return order;
   }
 
   static #walkObject(object, qualifier, isArrayQualifier, recordIndex, occurrences, familyDirectKeys) {
@@ -404,15 +507,6 @@ class ImportJsonClient {
     }
 
     return finalKeys;
-  }
-
-  static #assign(flat, key, value) {
-    if (Object.prototype.hasOwnProperty.call(flat, key)) {
-      throw new Error(
-        `ImportJsonClient: two fields both map to the column "${key}" - rename one of them (or its parent) to avoid clobbering data.`
-      );
-    }
-    flat[key] = value;
   }
 
   // Strips array-index segments so every element of the same array
