@@ -37,6 +37,12 @@
         border-bottom-color: #4285f4;
         font-weight: bold;
       }
+      .action-bar {
+        margin-bottom: 8px;
+      }
+      .action-bar button {
+        margin-right: 4px;
+      }
       .connection,
       .query {
         border: 1px solid #ccc;
@@ -154,11 +160,15 @@
         <button id="tab-queries" class="tab-button active" type="button">Queries</button>
         <button id="tab-connections" class="tab-button" type="button">Connections</button>
       </div>
-      <button id="refreshButton" type="button" style="margin-bottom: 8px">Refresh</button>
+      <div class="action-bar">
+        <button id="conn-addButton" type="button" style="display: none">Add connection</button>
+        <button id="query-addButton" type="button">Add query</button>
+        <button id="query-runAllButton" type="button">Run all</button>
+        <button id="refreshButton" type="button">Refresh</button>
+      </div>
 
       <div id="connections-tab" style="display: none">
         <div id="conn-list"></div>
-        <button id="conn-addButton" type="button">Add connection</button>
 
         <fieldset id="conn-form" style="display: none">
           <legend id="conn-formLegend">Add connection</legend>
@@ -214,8 +224,6 @@
 
       <div id="queries-tab">
         <div id="query-list"></div>
-        <button id="query-addButton" type="button">Add query</button>
-        <button id="query-runAllButton" type="button">Run all</button>
 
         <fieldset id="query-form" style="display: none">
           <legend id="query-formLegend">Add query</legend>
@@ -330,6 +338,9 @@
         byId('queries-tab').style.display = isConnections ? 'none' : 'block';
         byId('tab-connections').className = 'tab-button' + (isConnections ? ' active' : '');
         byId('tab-queries').className = 'tab-button' + (isConnections ? '' : ' active');
+        byId('conn-addButton').style.display = isConnections ? '' : 'none';
+        byId('query-addButton').style.display = isConnections ? 'none' : '';
+        byId('query-runAllButton').style.display = isConnections ? 'none' : '';
         if (isConnections) {
           refreshConnections();
         } else {
