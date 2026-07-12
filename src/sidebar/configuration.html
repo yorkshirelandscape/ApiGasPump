@@ -738,6 +738,10 @@
         }
         editingQueryId = null;
         resetQueryForm();
+        // Default on for new queries only - startEditQuery must reflect
+        // exactly what's actually stored, not this default, so it's set
+        // here rather than in resetQueryForm (shared by both paths).
+        byId('query-opt-rawHeaders').checked = true;
         byId('query-formLegend').textContent = 'Add query';
         byId('query-form').style.display = 'block';
       }
