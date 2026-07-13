@@ -20,6 +20,44 @@ const EMOJI_WIDTH = 1.0;
 
 const EMOJI_PATTERN = /\p{Emoji_Presentation}/u;
 
+// Named Unicode space characters, widest first, each an exact fraction
+// of the em - so any target width can be approximated by greedily
+// taking the widest one that still fits, same idea as making change
+// with coins (see padToWidth). Also doubles as the width lookup
+// estimateWidth uses for these characters specifically (see
+// SPACE_WIDTHS below) - without that, re-measuring a string this
+// module already padded would treat each padding character as an
+// ordinary DEFAULT_WIDTH letter instead of its real (much narrower)
+// width, badly overestimating it.
+//
+// Deliberately NOT included:
+//   - U+0020 regular space: unlike the named spaces below, its width
+//     isn't a defined em-fraction at all - it's just whatever a given
+//     font's designer chose for the space glyph, the least predictable
+//     width on this whole list. Still measured via SPACE_WIDTH, just
+//     never emitted as padding.
+//   - U+2008 punctuation space ("width of a comma/period"): its width
+//     rides on a specific glyph's design rather than a clean fraction,
+//     and lands close enough to thin space's 0.2em that including it
+//     wouldn't add real resolution to the greedy fit below.
+//   - U+3000 ideographic space: same 1.0em as em space, so no added
+//     resolution - and being CJK-associated, some renderers give it
+//     different font-fallback treatment, an extra variable worth
+//     avoiding for no benefit here.
+const NAMED_SPACES = [
+  { char: ' ', width: 1.0 }, // em space
+  { char: ' ', width: DIGIT_WIDTH }, // figure space (defined as digit width)
+  { char: ' ', width: 0.5 }, // en space
+  { char: ' ', width: 0.333 }, // three-per-em space
+  { char: ' ', width: 0.25 }, // four-per-em space
+  { char: ' ', width: 2 / 9 }, // medium mathematical space (4/18 em)
+  { char: ' ', width: 0.2 }, // thin space
+  { char: ' ', width: 0.167 }, // six-per-em space
+  { char: ' ', width: 0.1 }, // hair space
+];
+
+const SPACE_WIDTHS = new Map([[' ', SPACE_WIDTH], ...NAMED_SPACES.map(({ char, width }) => [char, width])]);
+
 /**
  * Estimates one character's rendered width in em units, for a typical
  * UI sans-serif font.
@@ -27,8 +65,8 @@ const EMOJI_PATTERN = /\p{Emoji_Presentation}/u;
  * @returns {number}
  */
 function charWidth(ch) {
-  if (ch === ' ') {
-    return SPACE_WIDTH;
+  if (SPACE_WIDTHS.has(ch)) {
+    return SPACE_WIDTHS.get(ch);
   }
   if (/[0-9]/.test(ch)) {
     return DIGIT_WIDTH;
@@ -57,19 +95,6 @@ function estimateWidth(text) {
   return Array.from(text).reduce((total, ch) => total + charWidth(ch), 0);
 }
 
-// Unicode space characters, widest first, each an exact fraction of the
-// em - so any target width can be approximated by greedily taking the
-// widest space that still fits, same idea as making change with coins.
-const SPACES = [
-  { char: ' ', width: 1.0 }, // em space
-  { char: ' ', width: 0.5 }, // en space
-  { char: ' ', width: 0.333 }, // three-per-em space
-  { char: ' ', width: 0.25 }, // four-per-em space
-  { char: ' ', width: 0.167 }, // six-per-em space
-  { char: ' ', width: 0.2 }, // thin space
-  { char: ' ', width: 0.1 }, // hair space
-];
-
 /**
  * Right-pads text with Unicode space characters so its estimated width
  * reaches (as closely as achievable) targetWidth em units.
@@ -80,7 +105,7 @@ const SPACES = [
 function padToWidth(text, targetWidth) {
   let remaining = targetWidth - estimateWidth(text);
   let padding = '';
-  for (const { char, width } of SPACES) {
+  for (const { char, width } of NAMED_SPACES) {
     while (remaining >= width) {
       padding += char;
       remaining -= width;

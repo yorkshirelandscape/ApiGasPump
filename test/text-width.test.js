@@ -42,5 +42,25 @@ describe('textWidth', () => {
       expect(addedChars).not.toHaveLength(0);
       expect(addedChars).not.toMatch(/ /);
     });
+
+    it('hits an exact target width when a single named space matches it precisely', () => {
+      // Medium mathematical space is defined as exactly 4/18 (= 2/9) em -
+      // a gap none of the per-em spaces (1/3, 1/4, 1/6) land on exactly.
+      const target = estimateWidth('a') + 2 / 9;
+
+      expect(estimateWidth(padToWidth('a', target))).toBeCloseTo(target);
+    });
+
+    it('correctly re-measures text it has already padded, not as ordinary default-width characters', () => {
+      // The padding characters themselves must be in estimateWidth's own
+      // lookup table, or a second measurement of already-padded text
+      // would wildly overestimate it (each Unicode space character is
+      // much narrower than an ordinary letter).
+      const padded = padToWidth('a', estimateWidth('a') + 0.5); // adds one en space
+      const addedChar = padded.slice(1);
+
+      expect(estimateWidth(addedChar)).toBeCloseTo(0.5);
+      expect(estimateWidth(addedChar)).toBeLessThan(estimateWidth('x')); // an ordinary default-width letter
+    });
   });
 });
