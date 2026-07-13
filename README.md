@@ -30,96 +30,36 @@ const pump = ApiGasPump.createApiGasPump(
   ScriptApp.getScriptId()
 );
 
-function onOpen() {
-  pump.onOpen();
-}
-function authCallback(request) {
-  return pump.authCallback(request);
-}
-function showConfigurationSidebar() {
-  pump.showConfigurationSidebar();
-}
-function listConnections() {
-  return pump.listConnections();
-}
-function saveConnection(config) {
-  return pump.saveConnection(config);
-}
-function deleteConnection(id) {
-  return pump.deleteConnection(id);
-}
-function getConnectionAuthorizationUrl(id) {
-  return pump.getConnectionAuthorizationUrl(id);
-}
-function shareConnectionSecret(id, passphrase) {
-  return pump.shareConnectionSecret(id, passphrase);
-}
-function importConnectionSecret(id, blob, passphrase) {
-  return pump.importConnectionSecret(id, blob, passphrase);
-}
-function setConnectionSecret(id, value) {
-  return pump.setConnectionSecret(id, value);
-}
-function getOAuth2CallbackUri() {
-  return pump.getOAuth2CallbackUri();
-}
-function getConnectionIdByName(name) {
-  return pump.getConnectionIdByName(name);
-}
-function listQueries() {
-  return pump.listQueries();
-}
-function listConnectionsForPicker() {
-  return pump.listConnectionsForPicker();
-}
-function saveQuery(config) {
-  return pump.saveQuery(config);
-}
-function deleteQuery(id) {
-  return pump.deleteQuery(id);
-}
-function setQueryOrigin(id) {
-  return pump.setQueryOrigin(id);
-}
-function runQuery(id) {
-  return pump.runQuery(id);
-}
-function runAllQueries() {
-  return pump.runAllQueries();
-}
-function refreshApiData() {
-  return pump.refreshApiData();
-}
-function toggleConnection1() {
-  return pump.toggleConnection1();
-}
-function toggleConnection2() {
-  return pump.toggleConnection2();
-}
-function toggleConnection3() {
-  return pump.toggleConnection3();
-}
-function toggleConnection4() {
-  return pump.toggleConnection4();
-}
-function toggleConnection5() {
-  return pump.toggleConnection5();
-}
-function refreshQuery1() {
-  return pump.refreshQuery1();
-}
-function refreshQuery2() {
-  return pump.refreshQuery2();
-}
-function refreshQuery3() {
-  return pump.refreshQuery3();
-}
-function refreshQuery4() {
-  return pump.refreshQuery4();
-}
-function refreshQuery5() {
-  return pump.refreshQuery5();
-}
+function onOpen() { pump.onOpen(); }
+function authCallback(request) { return pump.authCallback(request); }
+function showConfigurationSidebar() { pump.showConfigurationSidebar(); }
+function listConnections() { return pump.listConnections(); }
+function saveConnection(config) { return pump.saveConnection(config); }
+function deleteConnection(id) { return pump.deleteConnection(id); }
+function getConnectionAuthorizationUrl(id) { return pump.getConnectionAuthorizationUrl(id); }
+function shareConnectionSecret(id, passphrase) { return pump.shareConnectionSecret(id, passphrase); }
+function importConnectionSecret(id, blob, passphrase) { return pump.importConnectionSecret(id, blob, passphrase); }
+function setConnectionSecret(id, value) { return pump.setConnectionSecret(id, value); }
+function getOAuth2CallbackUri() { return pump.getOAuth2CallbackUri(); }
+function getConnectionIdByName(name) { return pump.getConnectionIdByName(name); }
+function listQueries() { return pump.listQueries(); }
+function listConnectionsForPicker() { return pump.listConnectionsForPicker(); }
+function saveQuery(config) { return pump.saveQuery(config); }
+function deleteQuery(id) { return pump.deleteQuery(id); }
+function setQueryOrigin(id) { return pump.setQueryOrigin(id); }
+function runQuery(id) { return pump.runQuery(id); }
+function runAllQueries() { return pump.runAllQueries(); }
+function refreshApiData() { return pump.refreshApiData(); }
+function toggleConnection1() { return pump.toggleConnection1(); }
+function toggleConnection2() { return pump.toggleConnection2(); }
+function toggleConnection3() { return pump.toggleConnection3(); }
+function toggleConnection4() { return pump.toggleConnection4(); }
+function toggleConnection5() { return pump.toggleConnection5(); }
+function refreshQuery1() { return pump.refreshQuery1(); }
+function refreshQuery2() { return pump.refreshQuery2(); }
+function refreshQuery3() { return pump.refreshQuery3(); }
+function refreshQuery4() { return pump.refreshQuery4(); }
+function refreshQuery5() { return pump.refreshQuery5(); }
 ```
 
 (`ApiGasPump` here is whatever identifier you gave the library when adding it — substitute accordingly.) The `configuration.html` sidebar's client-side JS calls most of these via `google.script.run`, which — like triggers and menu items — only resolves plain top-level function names in the _calling_ project, so every one of them needs its own wrapper too, not just the ones you call directly. `getConnectionIdByName` isn't used by the sidebar — it's there for your own code (e.g. hand-written query wiring) to resolve a connection's opaque id from the name you gave it, without hardcoding or looking up the id by hand.
