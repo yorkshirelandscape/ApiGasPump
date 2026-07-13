@@ -107,6 +107,44 @@ function getConnectionAuthorizationUrl(id, stores) {
 }
 
 /**
+ * Toggles an OAuth2 connection's authorization state when clicked from
+ * the ApiGasPump menu - logs out if currently authorized (clearing the
+ * stored token), or shows a dialog with a consent link if not (a menu
+ * click can't open a new browser tab directly the way the sidebar's own
+ * JS can). Uses the real hasAccess() here, not isAuthorizedLocally() -
+ * this is a deliberate one-off action with real consequences (logging
+ * out a still-valid connection, or showing a redundant authorize link),
+ * so it's worth the occasional network call that a passive status
+ * display isn't. A no-op for header/no-auth connections - neither has a
+ * single "authorize" action to toggle.
+ * @param {string} id
+ * @param {{user: GoogleAppsScript.Properties.Properties, script: GoogleAppsScript.Properties.Properties}} stores
+ */
+function toggleConnectionAuth(id, stores) {
+  const connection = findConnection(id, stores);
+  if (connection.authType !== 'oauth2') {
+    return;
+  }
+  const auth = buildAuth(connection, stores);
+  if (auth.hasAccess()) {
+    auth.reset();
+    SpreadsheetApp.getActiveSpreadsheet().toast(`Logged out of "${connection.name}".`, 'ApiGasPump');
+    return;
+  }
+  const url = auth.getAuthorizationUrl();
+  if (!url) {
+    SpreadsheetApp.getActiveSpreadsheet().toast(`"${connection.name}" is already authorized.`, 'ApiGasPump');
+    return;
+  }
+  const template = HtmlService.createTemplate(
+    '<a href="<?= url ?>" target="_blank">Authorize "<?= name ?>"</a>. You can close this dialog once you\'re done.'
+  );
+  template.url = url;
+  template.name = connection.name;
+  SpreadsheetApp.getUi().showModalDialog(template.evaluate().setWidth(320).setHeight(80), 'Authorize connection');
+}
+
+/**
  * The redirect/callback URL an OAuth2 provider needs registered against
  * a client ID before it'll issue one - most providers require this at
  * app-registration time, before the user even has credentials to enter
@@ -170,4 +208,5 @@ export {
   saveConnection,
   setConnectionSecret,
   shareConnectionSecret,
+  toggleConnectionAuth,
 };

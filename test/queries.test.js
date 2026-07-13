@@ -61,6 +61,35 @@ describe('queries server functions', () => {
     expect(namedRange.getRange().setValues).toHaveBeenCalledWith([['id'], [1]]);
   });
 
+  it('runQuery records lastRunAt on a genuine success', () => {
+    saveConnection({ id: 'conn-1', name: 'Conn', authType: 'none' }, stores);
+    const query = saveQuery(
+      { name: 'Q', connectionId: 'conn-1', endpoint: 'https://example.com/api', destination: 'MyDest' },
+      stores
+    );
+    setQueryOrigin(query.id, stores);
+
+    runQuery(query.id, stores, 'fake-script-id');
+
+    const [updated] = listQueries(stores);
+    expect(updated.lastRunAt).toEqual(expect.any(Number));
+  });
+
+  it('does not record lastRunAt when the connection is not authorized yet', () => {
+    saveConnection({ id: 'conn-oauth', name: 'Conn', authType: 'oauth2', oauth2: { clientId: 'x' } }, stores);
+    const query = saveQuery(
+      { name: 'Q', connectionId: 'conn-oauth', endpoint: 'https://example.com/api', destination: 'MyDest' },
+      stores
+    );
+    setQueryOrigin(query.id, stores);
+    installGasStubs({ oauth2: { hasAccess: false } });
+
+    runQuery(query.id, stores, 'fake-script-id');
+
+    const [updated] = listQueries(stores);
+    expect(updated.lastRunAt).toBeUndefined();
+  });
+
   it('listQueries returns persisted query configs', () => {
     saveQuery({ id: 'q-1', name: 'Q1', destination: 'D1' }, stores);
 
@@ -85,5 +114,24 @@ describe('queries server functions', () => {
 
     expect(errors).toHaveLength(1);
     expect(errors[0].id).toBe(bad.id);
+  });
+
+  it('runAllQueries records lastRunAt only for queries that actually succeeded', () => {
+    saveConnection({ id: 'conn-1', name: 'Conn', authType: 'none' }, stores);
+    const good = saveQuery(
+      { name: 'Good', connectionId: 'conn-1', endpoint: 'https://example.com/api', destination: 'GoodDest' },
+      stores
+    );
+    const bad = saveQuery(
+      { name: 'Bad', connectionId: 'conn-1', endpoint: 'https://example.com/api', destination: 'BadDest' },
+      stores
+    );
+    setQueryOrigin(good.id, stores);
+
+    runAllQueries(stores, 'fake-script-id');
+
+    const byId = Object.fromEntries(listQueries(stores).map((q) => [q.id, q]));
+    expect(byId[good.id].lastRunAt).toEqual(expect.any(Number));
+    expect(byId[bad.id].lastRunAt).toBeUndefined();
   });
 });

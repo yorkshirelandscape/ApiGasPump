@@ -142,16 +142,34 @@ function createSpreadsheetAppStub() {
     getActiveCell: jest.fn(() => createRangeStub()),
     toast: jest.fn(),
   };
-  const menu = {
-    addItem: jest.fn(() => menu),
-    addToUi: jest.fn(),
+  // Each createMenu() call returns its own distinct stub (as the real
+  // Menu builder does), tracking its own items/submenus, so tests can
+  // tell apart "the top-level menu got this item" from "a submenu did".
+  const createMenuStub = (name) => {
+    const items = [];
+    const menuStub = {
+      name,
+      items,
+      addItem: jest.fn((caption, functionName) => {
+        items.push({ type: 'item', caption, functionName });
+        return menuStub;
+      }),
+      addSubMenu: jest.fn((subMenu) => {
+        items.push({ type: 'submenu', subMenu });
+        return menuStub;
+      }),
+      addSeparator: jest.fn(() => menuStub),
+      addToUi: jest.fn(),
+    };
+    return menuStub;
   };
   const ui = {
     alert: jest.fn(() => 'ok'),
     ButtonSet: { OK_CANCEL: 'OK_CANCEL' },
     Button: { OK: 'ok', CANCEL: 'cancel' },
-    createMenu: jest.fn(() => menu),
+    createMenu: jest.fn((name) => createMenuStub(name)),
     showSidebar: jest.fn(),
+    showModalDialog: jest.fn(),
   };
   return {
     getActiveSpreadsheet: jest.fn(() => workbook),

@@ -101,6 +101,19 @@ describe('ApiService', () => {
 
       expect(() => ApiService.runJob(job, 'fake-script-id')).toThrow(/no origin set/);
     });
+
+    it('returns true on a genuine successful write', () => {
+      ApiService.setOrigin('DestD', spreadsheetApp.getActiveSpreadsheet().getActiveCell());
+      const job = fakeJob({ id: 'job-d', destination: 'DestD' });
+
+      expect(ApiService.runJob(job, 'fake-script-id')).toBe(true);
+    });
+
+    it('returns false (not an exception) when bailing out for a not-yet-authorized connection', () => {
+      const job = fakeJob({ id: 'job-e', destination: 'DestE', hasAccess: false, authUrl: 'https://example.com/auth' });
+
+      expect(ApiService.runJob(job, 'fake-script-id')).toBe(false);
+    });
   });
 
   describe('runJobs', () => {
@@ -129,6 +142,21 @@ describe('ApiService', () => {
       expect(errors).toHaveLength(1);
       expect(errors[0].id).toBe('job-bad');
       expect(goodJob.client.run).toHaveBeenCalled();
+    });
+
+    it('calls onJobComplete once per job with its actual success/failure/not-authorized outcome', () => {
+      ApiService.setOrigin('DestGood', spreadsheetApp.getActiveSpreadsheet().getActiveCell());
+      const goodJob = fakeJob({ id: 'job-good', destination: 'DestGood' });
+      const badJob = fakeJob({ id: 'job-bad', destination: 'DestMissing' });
+      const unauthorizedJob = fakeJob({ id: 'job-unauth', destination: 'DestUnauth', hasAccess: false });
+      const onJobComplete = jest.fn();
+
+      ApiService.runJobs([goodJob, badJob, unauthorizedJob], 'fake-script-id', onJobComplete);
+
+      expect(onJobComplete).toHaveBeenCalledWith(goodJob, true);
+      expect(onJobComplete).toHaveBeenCalledWith(badJob, false);
+      expect(onJobComplete).toHaveBeenCalledWith(unauthorizedJob, false);
+      expect(onJobComplete).toHaveBeenCalledTimes(3);
     });
   });
 });

@@ -1,17 +1,113 @@
-import { runAllQueries } from './queries.js';
+import { listConnections, toggleConnectionAuth } from './connections.js';
+import { listQueries, runAllQueries, runQuery } from './queries.js';
+
+// How many connections/queries the menu lists individually before
+// falling back to a "More..." item that opens the full Configuration
+// sidebar instead. Also the number of numbered toggleConnection#/
+// refreshQuery# handlers that exist (see the bottom of this file) -
+// menu items can only call a plain no-arg top-level function, so each
+// individually-clickable list entry needs its own dedicated slot.
+const MAX_MENU_ITEMS = 5;
 
 /**
  * Builds the "ApiGasPump" menu. This can't fire automatically from a
  * spreadsheet open on its own, it needs a thin onOpen() wrapper in
  * your own bound script that calls this - see this library's README
  * for the full setup instructions.
+ *
+ * Lists each configured Connection (status as an emoji - 🟢/🔴 for
+ * OAuth2 depending on isAuthorizedLocally(), 🔑 for header-auth
+ * regardless of whether a secret is actually valid, ⚪ for no-auth,
+ * neither of the latter two ever changing on click) and each
+ * configured Query (a "last refreshed" label - see formatLastRun) as
+ * their own submenus, each only shown if at least one exists.
+ * "Refresh all" only shows if both exist (nothing to refresh
+ * otherwise). A menu can only be rebuilt when onOpen() actually runs -
+ * i.e. when the spreadsheet itself is opened/reloaded, not implicitly
+ * whenever the user clicks the menu bar - so these labels reflect
+ * reality as of the last reload, not live.
+ * @param {{user: GoogleAppsScript.Properties.Properties, script: GoogleAppsScript.Properties.Properties}} stores
  */
-function onOpen() {
-  SpreadsheetApp.getUi()
-    .createMenu('ApiGasPump')
-    .addItem('Configuration...', 'showConfigurationSidebar')
-    .addItem('Refresh API data', 'refreshApiData')
-    .addToUi();
+function onOpen(stores) {
+  const ui = SpreadsheetApp.getUi();
+  const menu = ui.createMenu('ApiGasPump');
+
+  const connections = listConnections(stores);
+  const queries = listQueries(stores);
+
+  if (connections.length > 0) {
+    menu.addSubMenu(buildConnectionsMenu(ui, connections));
+  }
+  if (queries.length > 0) {
+    menu.addSubMenu(buildQueriesMenu(ui, queries));
+  }
+  if (connections.length > 0 && queries.length > 0) {
+    menu.addItem('Refresh all', 'refreshApiData');
+  }
+  menu.addItem('Configure...', 'showConfigurationSidebar');
+
+  menu.addToUi();
+}
+
+function buildConnectionsMenu(ui, connections) {
+  const sub = ui.createMenu('Connections');
+  connections.slice(0, MAX_MENU_ITEMS).forEach((connection, index) => {
+    sub.addItem(`${connection.name}  ${connectionStatusIcon(connection)}`, `toggleConnection${index + 1}`);
+  });
+  if (connections.length > MAX_MENU_ITEMS) {
+    sub.addItem('More...', 'showConfigurationSidebar');
+  }
+  return sub;
+}
+
+function connectionStatusIcon(connection) {
+  if (connection.authType === 'oauth2') {
+    return connection.status.authorized ? '🟢' : '🔴';
+  }
+  if (connection.authType === 'header') {
+    return '🔑';
+  }
+  return '⚪';
+}
+
+function buildQueriesMenu(ui, queries) {
+  const sub = ui.createMenu('Queries');
+  queries.slice(0, MAX_MENU_ITEMS).forEach((query, index) => {
+    sub.addItem(`${query.name}  ${formatLastRun(query.lastRunAt)}`, `refreshQuery${index + 1}`);
+  });
+  if (queries.length > MAX_MENU_ITEMS) {
+    sub.addItem('More...', 'showConfigurationSidebar');
+  }
+  return sub;
+}
+
+/**
+ * Humanizes a query's lastRunAt (millis since epoch, set by
+ * queries.js's recordQueryRun) into a short "how long ago" label -
+ * computed fresh every time the menu builds, not maintained live
+ * while the sheet stays open (a menu can only be rebuilt from
+ * onOpen() - see this file's own doc comment).
+ * @param {?number} lastRunAt
+ * @returns {string}
+ */
+function formatLastRun(lastRunAt) {
+  if (!lastRunAt) {
+    return 'never';
+  }
+  const elapsedSeconds = Math.max(0, Math.floor((Date.now() - lastRunAt) / 1000));
+  if (elapsedSeconds < 60) {
+    return 'just now';
+  }
+  const minutes = Math.floor(elapsedSeconds / 60);
+  if (minutes < 60) {
+    return `${minutes}m`;
+  }
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) {
+    return `${hours}h`;
+  }
+  const days = Math.floor(hours / 24);
+  return `${days}d`;
 }
 
 /**
@@ -35,4 +131,90 @@ function refreshApiData(stores, scriptId) {
   return runAllQueries(stores, scriptId);
 }
 
-export { onOpen, refreshApiData, showConfigurationSidebar };
+/**
+ * Toggles the (0-based) index-th connection's authorization state -
+ * see connections.js's toggleConnectionAuth doc comment for what
+ * "toggle" actually does per auth type. Re-fetches the connection list
+ * itself, in the same order the menu was built in (listConnections()
+ * has no random ordering), since a menu click can't carry the id it
+ * needs along with it - only a plain no-arg function name.
+ * @param {number} index
+ * @param {{user: GoogleAppsScript.Properties.Properties, script: GoogleAppsScript.Properties.Properties}} stores
+ */
+function toggleConnectionAt(index, stores) {
+  const connection = listConnections(stores)[index];
+  if (connection) {
+    toggleConnectionAuth(connection.id, stores);
+  }
+}
+
+/**
+ * Refreshes the (0-based) index-th query - see toggleConnectionAt's
+ * doc comment for why this re-fetches by position rather than taking
+ * an id directly.
+ * @param {number} index
+ * @param {{user: GoogleAppsScript.Properties.Properties, script: GoogleAppsScript.Properties.Properties}} stores
+ * @param {string} scriptId
+ */
+function refreshQueryAt(index, stores, scriptId) {
+  const query = listQueries(stores)[index];
+  if (query) {
+    runQuery(query.id, stores, scriptId);
+  }
+}
+
+// Menu items can only call a plain no-arg top-level function - these
+// exist as individually-named slots (rather than one function taking
+// a real parameter) purely to satisfy that constraint. See
+// toggleConnectionAt/refreshQueryAt for the actual behavior; see
+// apiGasPump.js for how these get bound to stores/scriptId, and the
+// README for the consuming-project wrapper functions each of these
+// needs (same requirement as every other menu-callable function here).
+function toggleConnection1(stores) {
+  return toggleConnectionAt(0, stores);
+}
+function toggleConnection2(stores) {
+  return toggleConnectionAt(1, stores);
+}
+function toggleConnection3(stores) {
+  return toggleConnectionAt(2, stores);
+}
+function toggleConnection4(stores) {
+  return toggleConnectionAt(3, stores);
+}
+function toggleConnection5(stores) {
+  return toggleConnectionAt(4, stores);
+}
+
+function refreshQuery1(stores, scriptId) {
+  return refreshQueryAt(0, stores, scriptId);
+}
+function refreshQuery2(stores, scriptId) {
+  return refreshQueryAt(1, stores, scriptId);
+}
+function refreshQuery3(stores, scriptId) {
+  return refreshQueryAt(2, stores, scriptId);
+}
+function refreshQuery4(stores, scriptId) {
+  return refreshQueryAt(3, stores, scriptId);
+}
+function refreshQuery5(stores, scriptId) {
+  return refreshQueryAt(4, stores, scriptId);
+}
+
+export {
+  MAX_MENU_ITEMS,
+  onOpen,
+  refreshApiData,
+  refreshQuery1,
+  refreshQuery2,
+  refreshQuery3,
+  refreshQuery4,
+  refreshQuery5,
+  showConfigurationSidebar,
+  toggleConnection1,
+  toggleConnection2,
+  toggleConnection3,
+  toggleConnection4,
+  toggleConnection5,
+};

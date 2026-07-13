@@ -10,8 +10,23 @@ import {
   saveConnection,
   setConnectionSecret,
   shareConnectionSecret,
+  toggleConnectionAuth,
 } from './server/connections.js';
-import { onOpen, refreshApiData, showConfigurationSidebar } from './server/menu.js';
+import {
+  onOpen,
+  refreshApiData,
+  refreshQuery1,
+  refreshQuery2,
+  refreshQuery3,
+  refreshQuery4,
+  refreshQuery5,
+  showConfigurationSidebar,
+  toggleConnection1,
+  toggleConnection2,
+  toggleConnection3,
+  toggleConnection4,
+  toggleConnection5,
+} from './server/menu.js';
 import {
   deleteQuery,
   listConnectionsForPicker,
@@ -36,6 +51,11 @@ export {
   listQueries,
   onOpen,
   refreshApiData,
+  refreshQuery1,
+  refreshQuery2,
+  refreshQuery3,
+  refreshQuery4,
+  refreshQuery5,
   runAllQueries,
   runQuery,
   saveConnection,
@@ -44,4 +64,10 @@ export {
   setQueryOrigin,
   shareConnectionSecret,
   showConfigurationSidebar,
+  toggleConnection1,
+  toggleConnection2,
+  toggleConnection3,
+  toggleConnection4,
+  toggleConnection5,
+  toggleConnectionAuth,
 };

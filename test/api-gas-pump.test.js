@@ -51,12 +51,31 @@ describe('createApiGasPump', () => {
     expect(stubs.ImportJSON.parseJSONObject).toHaveBeenCalled();
   });
 
-  it('exposes showConfigurationSidebar/onOpen unbound (no stores/scriptId needed)', () => {
+  it('exposes showConfigurationSidebar with no args (needs no stores/scriptId at all)', () => {
     pump.showConfigurationSidebar();
-    pump.onOpen();
 
     expect(stubs.SpreadsheetApp.getUi().showSidebar).toHaveBeenCalledTimes(1);
-    expect(stubs.SpreadsheetApp.getUi().createMenu).toHaveBeenCalled();
+  });
+
+  it('binds stores into onOpen too, so it can list connections/queries while building the menu', () => {
+    pump.onOpen();
+
+    expect(stubs.SpreadsheetApp.getUi().createMenu).toHaveBeenCalledWith('ApiGasPump');
+  });
+
+  it('binds stores/scriptId into the numbered menu-item handlers', () => {
+    const connection = pump.saveConnection({ name: 'Conn', authType: 'none' });
+    const query = pump.saveQuery({
+      name: 'Q',
+      connectionId: connection.id,
+      endpoint: 'https://example.com/api',
+      destination: 'MyDest',
+    });
+    pump.setQueryOrigin(query.id);
+
+    expect(() => pump.toggleConnection1()).not.toThrow();
+    expect(() => pump.refreshQuery1()).not.toThrow();
+    expect(stubs.ImportJSON.parseJSONObject).toHaveBeenCalled();
   });
 
   it('binds stores for authCallback too, so it can reconstruct oauth2 connections before dispatching', () => {

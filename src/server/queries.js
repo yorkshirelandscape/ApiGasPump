@@ -56,6 +56,21 @@ function setQueryOrigin(id, stores) {
 }
 
 /**
+ * Records that a query genuinely succeeded just now - used to compute
+ * the menu's "last refreshed" labels (see menu.js). Deliberately not
+ * called for a job that bailed out because its connection isn't
+ * authorized yet (ApiService.runJob returns false, doesn't throw, for
+ * that case) - "never refreshed" should stay accurate until a run
+ * actually writes data, not just gets attempted.
+ * @param {string} id
+ * @param {{user: GoogleAppsScript.Properties.Properties, script: GoogleAppsScript.Properties.Properties}} stores
+ */
+function recordQueryRun(id, stores) {
+  const query = findQuery(id, stores);
+  saveQuery({ ...query, lastRunAt: Date.now() }, stores);
+}
+
+/**
  * Runs a single query: builds its job from the persisted config and its
  * connection, then executes it via ApiService.runJob.
  * @param {string} id
@@ -66,7 +81,10 @@ function setQueryOrigin(id, stores) {
 function runQuery(id, stores, scriptId) {
   const query = findQuery(id, stores);
   const connection = findConnection(query.connectionId, stores);
-  ApiService.runJob(buildJob(query, connection, stores), scriptId);
+  const succeeded = ApiService.runJob(buildJob(query, connection, stores), scriptId);
+  if (succeeded) {
+    recordQueryRun(id, stores);
+  }
 }
 
 /**
@@ -80,7 +98,11 @@ function runAllQueries(stores, scriptId) {
   const jobs = listQueryConfigs(stores).map((query) =>
     buildJob(query, findConnection(query.connectionId, stores), stores)
   );
-  return ApiService.runJobs(jobs, scriptId);
+  return ApiService.runJobs(jobs, scriptId, (job, succeeded) => {
+    if (succeeded) {
+      recordQueryRun(job.id, stores);
+    }
+  });
 }
 
 export { deleteQuery, listConnectionsForPicker, listQueries, runAllQueries, runQuery, saveQuery, setQueryOrigin };

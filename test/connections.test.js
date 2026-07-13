@@ -11,14 +11,17 @@ import {
   saveConnection,
   setConnectionSecret,
   shareConnectionSecret,
+  toggleConnectionAuth,
 } from '../src/server/connections.js';
 import { installGasStubs, makeStores } from './gas-stubs.js';
 
 describe('connections server functions', () => {
+  let stubs;
   let stores;
 
   beforeEach(() => {
-    stores = makeStores(installGasStubs());
+    stubs = installGasStubs();
+    stores = makeStores(stubs);
   });
 
   it('getConnectionAuthorizationUrl returns the OAuth2 consent URL for an oauth2 connection', () => {
@@ -230,5 +233,46 @@ describe('connections server functions', () => {
 
   it('getOAuth2CallbackUri builds the callback URL from the given script id', () => {
     expect(getOAuth2CallbackUri('my-script-id')).toBe('https://script.google.com/macros/d/my-script-id/usercallback');
+  });
+
+  describe('toggleConnectionAuth', () => {
+    it('logs out an authorized OAuth2 connection and resets its token', () => {
+      saveConnection({ id: 'oauth-conn', name: 'OAuth conn', authType: 'oauth2', oauth2: { clientId: 'x' } }, stores);
+
+      toggleConnectionAuth('oauth-conn', stores);
+
+      expect(stubs.SpreadsheetApp.getActiveSpreadsheet().toast).toHaveBeenCalledWith(
+        expect.stringContaining('Logged out'),
+        'ApiGasPump'
+      );
+    });
+
+    it('shows a modal dialog with the consent link for an unauthorized OAuth2 connection', () => {
+      stubs = installGasStubs({ oauth2: { hasAccess: false } });
+      stores = makeStores(stubs);
+      saveConnection({ id: 'oauth-conn', name: 'OAuth conn', authType: 'oauth2', oauth2: { clientId: 'x' } }, stores);
+
+      toggleConnectionAuth('oauth-conn', stores);
+
+      expect(stubs.SpreadsheetApp.getUi().showModalDialog).toHaveBeenCalled();
+    });
+
+    it('is a no-op for a header-auth connection', () => {
+      saveConnection({ id: 'header-conn', name: 'Header conn', authType: 'header', headerName: 'X-Api-Key' }, stores);
+
+      toggleConnectionAuth('header-conn', stores);
+
+      expect(stubs.SpreadsheetApp.getActiveSpreadsheet().toast).not.toHaveBeenCalled();
+      expect(stubs.SpreadsheetApp.getUi().showModalDialog).not.toHaveBeenCalled();
+    });
+
+    it('is a no-op for a no-auth connection', () => {
+      saveConnection({ id: 'public-conn', name: 'Public', authType: 'none' }, stores);
+
+      toggleConnectionAuth('public-conn', stores);
+
+      expect(stubs.SpreadsheetApp.getActiveSpreadsheet().toast).not.toHaveBeenCalled();
+      expect(stubs.SpreadsheetApp.getUi().showModalDialog).not.toHaveBeenCalled();
+    });
   });
 });

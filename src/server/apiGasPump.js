@@ -10,7 +10,21 @@ import {
   setConnectionSecret,
   shareConnectionSecret,
 } from './connections.js';
-import { onOpen, refreshApiData, showConfigurationSidebar } from './menu.js';
+import {
+  onOpen,
+  refreshApiData,
+  refreshQuery1,
+  refreshQuery2,
+  refreshQuery3,
+  refreshQuery4,
+  refreshQuery5,
+  showConfigurationSidebar,
+  toggleConnection1,
+  toggleConnection2,
+  toggleConnection3,
+  toggleConnection4,
+  toggleConnection5,
+} from './menu.js';
 import {
   deleteQuery,
   listConnectionsForPicker,
@@ -58,10 +72,24 @@ function createApiGasPump(scriptProperties, userProperties, scriptId) {
     listConnectionsForPicker: () => listConnectionsForPicker(stores),
 
     // Misc
-    onOpen,
+    onOpen: () => onOpen(stores),
     showConfigurationSidebar,
     refreshApiData: () => refreshApiData(stores, scriptId),
     authCallback: (request) => authCallback(request, stores),
+
+    // Numbered menu-item handlers - see menu.js's own comment on why
+    // these exist as individually-named slots instead of one function
+    // taking a real parameter (menu items can't pass one).
+    toggleConnection1: () => toggleConnection1(stores),
+    toggleConnection2: () => toggleConnection2(stores),
+    toggleConnection3: () => toggleConnection3(stores),
+    toggleConnection4: () => toggleConnection4(stores),
+    toggleConnection5: () => toggleConnection5(stores),
+    refreshQuery1: () => refreshQuery1(stores, scriptId),
+    refreshQuery2: () => refreshQuery2(stores, scriptId),
+    refreshQuery3: () => refreshQuery3(stores, scriptId),
+    refreshQuery4: () => refreshQuery4(stores, scriptId),
+    refreshQuery5: () => refreshQuery5(stores, scriptId),
   };
 }
 

@@ -98,11 +98,15 @@ class ApiService {
    * strategy hasn't been authorized yet, shows the sidebar instead.
    * @param {object} job
    * @param {string} scriptId See showSidebar's JSDoc.
+   * @returns {boolean} true if the job actually ran and wrote data,
+   *   false if it bailed early because the connection isn't authorized
+   *   yet (the sidebar was shown instead) - lets a caller that tracks
+   *   "last successful run" timestamps skip recording this as one.
    */
   static runJob(job, scriptId) {
     if (!job.client.auth.hasAccess()) {
       ApiService.showSidebar(job, scriptId);
-      return;
+      return false;
     }
 
     const pages = job.client.run(job.queryDef, job.variables ?? {});
@@ -122,6 +126,7 @@ class ApiService {
     // behind past the new data's edge. See setDataRange's doc comment.
     ApiService.setOrigin(job.destination, written);
     SpreadsheetApp.getActiveSpreadsheet().toast(`Wrote to "${job.destination}".`, job.name || job.id);
+    return true;
   }
 
   /**
@@ -129,16 +134,26 @@ class ApiService {
    * prevent the rest from running.
    * @param {Array<object>} jobs
    * @param {string} scriptId See showSidebar's JSDoc.
+   * @param {(job: object, succeeded: boolean) => void} [onJobComplete]
+   *   Called once per job, after it's done (success, failure, or a
+   *   not-authorized-yet bail-out) - lets a caller do its own
+   *   per-job bookkeeping (e.g. recording a last-run timestamp only
+   *   for genuine successes) without changing this method's own
+   *   return shape.
    * @returns {Array<{id: string, error: Error}>} Any jobs that failed.
    */
-  static runJobs(jobs, scriptId) {
+  static runJobs(jobs, scriptId, onJobComplete) {
     const errors = [];
     for (const job of jobs) {
+      let succeeded = false;
       try {
-        ApiService.runJob(job, scriptId);
+        succeeded = ApiService.runJob(job, scriptId);
       } catch (e) {
         Logger.log(`ApiService: job "${job.id}" failed: ${e.message}`);
         errors.push({ id: job.id, error: e });
+      }
+      if (onJobComplete) {
+        onJobComplete(job, succeeded);
       }
     }
     return errors;
