@@ -8,7 +8,6 @@ import {
   toggleConnection1,
 } from '../src/server/menu.js';
 import { listQueries, saveQuery, setQueryOrigin } from '../src/server/queries.js';
-import { estimateWidth, padToWidth } from '../src/server/textWidth.js';
 import { installGasStubs, makeStores } from './gas-stubs.js';
 
 describe('menu', () => {
@@ -46,47 +45,27 @@ describe('menu', () => {
     expect(topLevelMenu().items.map((item) => item.caption)).toEqual(['Configure...']);
   });
 
-  it('lists each connection with a status icon, and skips "Refresh all" with no queries', () => {
+  it('lists each connection by name only (no status icon - see "Show status..."), and skips "Refresh all" with no queries', () => {
     saveConnection({ id: 'conn-oauth', name: 'Warhorn', authType: 'oauth2', oauth2: { clientId: 'x' } }, stores);
     saveConnection({ id: 'conn-header', name: 'SMW', authType: 'header', headerName: 'X-Api-Key' }, stores);
     saveConnection({ id: 'conn-public', name: 'Public API', authType: 'none' }, stores);
 
     onOpen(stores);
 
-    // Default stub OAuth2 state (hasAccess: true, a token that expires
-    // an hour out) - 🟢. See the next test for the 🔴 case. Icon comes
-    // first (see menu.js's doc comment on why); all three icons have
-    // the same estimated width, so no padding is added between them.
     const captions = subMenuNamed('Connections').items.map((item) => item.caption);
-    expect(captions).toEqual(['🟢  Warhorn', '🔑  SMW', '⚪  Public API']);
+    expect(captions).toEqual(['Warhorn', 'SMW', 'Public API']);
     expect(topLevelMenu().items.map((item) => item.caption)).not.toContain('Refresh all');
   });
 
-  it('shows 🔴 for an OAuth2 connection with no stored token', () => {
-    stubs = installGasStubs({ oauth2: { hasAccess: false } });
-    stores = makeStores(stubs);
-    saveConnection({ id: 'conn-oauth', name: 'Warhorn', authType: 'oauth2', oauth2: { clientId: 'x' } }, stores);
-
-    onOpen(stores);
-
-    expect(subMenuNamed('Connections').items.map((item) => item.caption)).toEqual(['🔴  Warhorn']);
-  });
-
-  it('lists each query with a leading "last refreshed" label, "N/A" when it has none, padded to a common width', () => {
+  it('lists each query by name only (no "last refreshed" label - see "Show status...")', () => {
     saveConnection({ id: 'conn-1', name: 'Conn', authType: 'none' }, stores);
     saveQuery({ id: 'q-1', name: 'Fresh', connectionId: 'conn-1', destination: 'D1', lastRunAt: Date.now() }, stores);
     saveQuery({ id: 'q-2', name: 'Stale', connectionId: 'conn-1', destination: 'D2' }, stores);
 
     onOpen(stores);
 
-    // Whichever of "<1m"/"N/A" is shorter is padded up to the wider
-    // one's estimated width - see textWidth.js. (They happen to be
-    // close enough in width that little or no padding is actually
-    // needed here - the general test for that mechanism itself lives
-    // in text-width.test.js.)
-    const prefixWidth = Math.max(estimateWidth('<1m'), estimateWidth('N/A'));
     const captions = subMenuNamed('Queries').items.map((item) => item.caption);
-    expect(captions).toEqual([`${padToWidth('<1m', prefixWidth)}  Fresh`, `${padToWidth('N/A', prefixWidth)}  Stale`]);
+    expect(captions).toEqual(['Fresh', 'Stale']);
   });
 
   it('shows "Refresh all" only when both connections and queries exist', () => {
@@ -161,6 +140,17 @@ describe('menu', () => {
     expect(html).toContain('<1m');
     expect(html).toContain('Stale');
     expect(html).toContain('N/A');
+  });
+
+  it('showStatusDialog shows 🔴 for an OAuth2 connection with no stored token', () => {
+    stubs = installGasStubs({ oauth2: { hasAccess: false } });
+    stores = makeStores(stubs);
+    saveConnection({ id: 'conn-1', name: 'Warhorn', authType: 'oauth2', oauth2: { clientId: 'x' } }, stores);
+
+    showStatusDialog(stores);
+
+    const [output] = stubs.SpreadsheetApp.getUi().showModalDialog.mock.calls[0];
+    expect(output.getContent()).toContain('🔴');
   });
 
   it('showStatusDialog HTML-escapes connection/query names to avoid injecting markup', () => {

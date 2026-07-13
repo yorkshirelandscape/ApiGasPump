@@ -1,6 +1,5 @@
 import { listConnections, toggleConnectionAuth } from './connections.js';
 import { listQueries, runAllQueries, runQuery } from './queries.js';
-import { estimateWidth, padToWidth } from './textWidth.js';
 
 // How many connections/queries the menu lists individually before
 // falling back to a "More..." item that opens the full Configuration
@@ -16,27 +15,19 @@ const MAX_MENU_ITEMS = 5;
  * your own bound script that calls this - see this library's README
  * for the full setup instructions.
  *
- * Lists each configured Connection (status as a leading emoji - 🟢/🔴
- * for OAuth2 depending on isAuthorizedLocally(), 🔑 for header-auth
- * regardless of whether a secret is actually valid, ⚪ for no-auth,
- * neither of the latter two ever changing on click) and each
- * configured Query (a leading "last refreshed" label - see
- * formatLastRun) as their own submenus, each only shown if at least
- * one exists. The icon/label goes before the name, not after -
- * Sheets menu items are plain unstyled text, so there's no way to
- * truly right-align a trailing label against the item's right edge;
- * putting it first at least keeps it in a consistent position. Each
- * submenu pads its icons/labels to a common estimated width (see
- * textWidth.js) so names still start at roughly the same spot even
- * though "N/A"/"<1m"/"3d" etc. aren't the same length.
- * "Refresh all" only shows if both exist (nothing to refresh
- * otherwise). A menu can only be rebuilt when onOpen() actually runs -
- * i.e. when the spreadsheet itself is opened/reloaded, not implicitly
- * whenever the user clicks the menu bar - so these labels reflect
- * reality as of the last reload, not live. "Show status..." is the
- * escape hatch for that: it opens a modal dialog computed fresh at
- * click time (a real function call, not a cached caption), rather
- * than rebuilding the menu itself in place - see showStatusDialog.
+ * Lists each configured Connection (clicking one toggles its auth -
+ * see toggleConnectionAt) and each configured Query (clicking one runs
+ * it - see refreshQueryAt) as their own submenus, each only shown if
+ * at least one exists, by name alone - no status icon or freshness
+ * label in the submenu itself. A menu can only be rebuilt when
+ * onOpen() actually runs - i.e. when the spreadsheet itself is opened
+ * or reloaded, not implicitly whenever the user clicks the menu bar -
+ * so baking status into these captions would mean showing potentially
+ * stale information with no visual indication that it might be stale.
+ * "Show status..." is the actual answer for "what's the status right
+ * now": it opens a modal dialog computed fresh at click time (a real
+ * function call, not a cached caption) - see showStatusDialog.
+ * "Refresh all" only shows if both Connections and Queries exist.
  * @param {{user: GoogleAppsScript.Properties.Properties, script: GoogleAppsScript.Properties.Properties}} stores
  */
 function onOpen(stores) {
@@ -65,12 +56,8 @@ function onOpen(stores) {
 
 function buildConnectionsMenu(ui, connections) {
   const sub = ui.createMenu('Connections');
-  const shown = connections.slice(0, MAX_MENU_ITEMS);
-  const icons = shown.map(connectionStatusIcon);
-  const prefixWidth = Math.max(...icons.map(estimateWidth));
-  shown.forEach((connection, index) => {
-    const icon = padToWidth(icons[index], prefixWidth);
-    sub.addItem(`${icon}  ${connection.name}`, `toggleConnection${index + 1}`);
+  connections.slice(0, MAX_MENU_ITEMS).forEach((connection, index) => {
+    sub.addItem(connection.name, `toggleConnection${index + 1}`);
   });
   if (connections.length > MAX_MENU_ITEMS) {
     sub.addItem('More...', 'showConfigurationSidebar');
@@ -78,6 +65,16 @@ function buildConnectionsMenu(ui, connections) {
   return sub;
 }
 
+/**
+ * Status as an emoji - 🟢/🔴 for OAuth2 depending on
+ * isAuthorizedLocally(), 🔑 for header-auth regardless of whether a
+ * secret is actually valid, ⚪ for no-auth. Used by showStatusDialog
+ * and by configuration.html's hand-mirrored copy of this same logic -
+ * no longer shown in the menu's own Connections submenu, which lists
+ * connections by name alone (see onOpen's doc comment for why).
+ * @param {object} connection
+ * @returns {string}
+ */
 function connectionStatusIcon(connection) {
   if (connection.authType === 'oauth2') {
     return connection.status.authorized ? '🟢' : '🔴';
@@ -90,12 +87,8 @@ function connectionStatusIcon(connection) {
 
 function buildQueriesMenu(ui, queries) {
   const sub = ui.createMenu('Queries');
-  const shown = queries.slice(0, MAX_MENU_ITEMS);
-  const labels = shown.map((query) => formatLastRun(query.lastRunAt));
-  const prefixWidth = Math.max(...labels.map(estimateWidth));
-  shown.forEach((query, index) => {
-    const label = padToWidth(labels[index], prefixWidth);
-    sub.addItem(`${label}  ${query.name}`, `refreshQuery${index + 1}`);
+  queries.slice(0, MAX_MENU_ITEMS).forEach((query, index) => {
+    sub.addItem(query.name, `refreshQuery${index + 1}`);
   });
   if (queries.length > MAX_MENU_ITEMS) {
     sub.addItem('More...', 'showConfigurationSidebar');
@@ -105,10 +98,11 @@ function buildQueriesMenu(ui, queries) {
 
 /**
  * Humanizes a query's lastRunAt (millis since epoch, set by
- * queries.js's recordQueryRun) into a short "how long ago" label -
- * computed fresh every time the menu builds, not maintained live
- * while the sheet stays open (a menu can only be rebuilt from
- * onOpen() - see this file's own doc comment).
+ * queries.js's recordQueryRun) into a short "how long ago" label. Used
+ * by showStatusDialog (computed fresh every time that dialog opens)
+ * and by configuration.html's hand-mirrored copy of this same logic -
+ * no longer shown in the menu's own Queries submenu, which lists
+ * queries by name alone (see onOpen's doc comment for why).
  * @param {?number} lastRunAt
  * @returns {string}
  */
@@ -135,12 +129,15 @@ function formatLastRun(lastRunAt) {
 /**
  * Opens a modal dialog listing every configured Connection's status
  * and every configured Query's "last refreshed" label, computed fresh
- * at click time - unlike the menu's own icons/labels (see onOpen's doc
- * comment), this is a real function call triggered by opening the
- * dialog, so it's never stale. Connection status still uses
- * isAuthorizedLocally() rather than a real hasAccess() network check,
- * same as the menu/sidebar list views - showing several connections at
- * once shouldn't cost a network round trip per connection.
+ * at click time - unlike the menu itself (see onOpen's doc comment),
+ * this is a real function call triggered by opening the dialog, so
+ * it's never stale. Status is right-aligned via real CSS, something
+ * the menu's own captions can't do (this is HtmlService-rendered
+ * content, not a native menu item - no proportional-font/no-CSS
+ * constraint here). Connection status still uses isAuthorizedLocally()
+ * rather than a real hasAccess() network check, same as the sidebar's
+ * list view - showing several connections at once shouldn't cost a
+ * network round trip per connection.
  * @param {{user: GoogleAppsScript.Properties.Properties, script: GoogleAppsScript.Properties.Properties}} stores
  */
 function showStatusDialog(stores) {
@@ -155,8 +152,8 @@ function buildStatusHtml(connections, queries) {
     'body{font-family:Arial,sans-serif;font-size:13px;margin:4px 8px}' +
     'h3{margin:12px 0 4px}' +
     'table{border-collapse:collapse;width:100%}' +
-    'td,th{padding:3px 6px;text-align:left}' +
-    'th{border-bottom:1px solid #ccc;font-size:12px;color:#666}' +
+    'td{padding:3px 6px;text-align:left}' +
+    'td:last-child{text-align:right}' +
     '.empty{color:#666;font-style:italic}' +
     '</style>';
   return `${style}<h3>Connections</h3>${statusTable(
