@@ -1,10 +1,45 @@
 import { ImportJsonClient } from '../api/ImportJsonClient.js';
 import { buildAuth } from '../connections/buildAuth.js';
 
+// A variable's value is stored exactly as typed (a raw string), so
+// editing a query always shows back exactly what was typed - this
+// coercion happens fresh at request-build time instead. JSON.parse
+// gives numbers/booleans/null/objects/arrays their real type (10,
+// true, null, {"a":1} etc.); anything that fails to parse (plain text
+// like "hello") is used as a literal string.
+function coerceVariableValue(rawValue) {
+  try {
+    return JSON.parse(rawValue);
+  } catch (e) {
+    return rawValue;
+  }
+}
+
+// Builds the standard GraphQL-over-HTTP request body ({query,
+// variables}) when a query has structured variables configured - in
+// that case query.payload is just the GraphQL query text, not a full
+// envelope. Falls back to using payload as-is (exactly today's
+// behavior) when there are no variables, which is true of every query
+// saved before this feature existed - so this is purely additive, no
+// migration needed. ImportJsonClient's pagination-cursor injection
+// (#withCursor) already expects a top-level "variables" object in the
+// body it parses - this produces exactly that shape, so it needed no
+// changes of its own.
+function buildBody(query) {
+  if (!query.variables || query.variables.length === 0) {
+    return query.payload || null;
+  }
+  const variables = query.variables.reduce(
+    (acc, variable) => ({ ...acc, [variable.name]: coerceVariableValue(variable.value) }),
+    {}
+  );
+  return JSON.stringify({ query: query.payload, variables });
+}
+
 /**
  * Turns a persisted query config plus its resolved connection into a
  * live job object ApiService.runJob/runJobs already knows how to run.
- * @param {{id: string, connectionId: string, endpoint: string, method?: string, payload?: string, importJsonQuery?: string, importJsonOptions?: string[], responseRootPath?: string, expandArraysAsColumns?: boolean, paginationPageInfoPath?: string, paginationCursorVariable?: string, destination: string}} query
+ * @param {{id: string, connectionId: string, endpoint: string, method?: string, payload?: string, variables?: Array<{name: string, value: string}>, importJsonQuery?: string, importJsonOptions?: string[], responseRootPath?: string, expandArraysAsColumns?: boolean, paginationPageInfoPath?: string, paginationCursorVariable?: string, destination: string}} query
  * @param {object} connection The connection config query.connectionId refers to.
  * @param {{user: GoogleAppsScript.Properties.Properties, script: GoogleAppsScript.Properties.Properties}} stores
  * @returns {{id: string, name: string, client: ImportJsonClient, queryDef: object, transform: Function, destination: string}}
@@ -21,7 +56,7 @@ function buildJob(query, connection, stores) {
       id: query.id,
       method: query.method || 'GET',
       buildRequest: () => ({
-        body: query.payload || null,
+        body: buildBody(query),
         query: query.importJsonQuery || '/',
         options: (query.importJsonOptions || []).join(','),
         rootPath: query.responseRootPath || '',

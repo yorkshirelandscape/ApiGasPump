@@ -140,50 +140,93 @@ describe('HeaderAuth', () => {
     ({ HeaderAuth } = await import('../src/server/api/auth/HeaderAuth.js'));
   });
 
-  it('getHeaders returns the configured header name/value', () => {
-    const auth = new HeaderAuth('header-test', { headerName: 'X-Api-Key', headerValue: 'secret-value', stores });
+  it('getHeaders returns each configured header name/value', () => {
+    const auth = new HeaderAuth('header-test', {
+      headers: [
+        { id: 'h1', name: 'X-Api-Key' },
+        { id: 'h2', name: 'X-Client-Id' },
+      ],
+      stores,
+    });
+    auth.setValue('h1', 'secret-value');
+    auth.setValue('h2', 'client-123');
 
-    expect(auth.getHeaders()).toEqual({ 'X-Api-Key': 'secret-value' });
+    expect(auth.getHeaders()).toEqual({ 'X-Api-Key': 'secret-value', 'X-Client-Id': 'client-123' });
   });
 
   it('hasAccess is always true and getAuthorizationUrl is a no-op', () => {
-    const auth = new HeaderAuth('header-test', { headerName: 'X-Api-Key', stores });
+    const auth = new HeaderAuth('header-test', { headers: [{ id: 'h1', name: 'X-Api-Key' }], stores });
 
     expect(auth.hasAccess()).toBe(true);
     expect(auth.getAuthorizationUrl()).toBeNull();
   });
 
-  it('getHeaders throws when no value has been set', () => {
-    const auth = new HeaderAuth('header-test', { headerName: 'X-Api-Key', stores });
+  it('getHeaders throws naming the specific header with no value set', () => {
+    const auth = new HeaderAuth('header-test', {
+      headers: [
+        { id: 'h1', name: 'X-Api-Key' },
+        { id: 'h2', name: 'X-Client-Id' },
+      ],
+      stores,
+    });
+    auth.setValue('h1', 'secret-value');
 
-    expect(() => auth.getHeaders()).toThrow(/no header value set/);
+    expect(() => auth.getHeaders()).toThrow(/no value set for "X-Client-Id"/);
   });
 
-  it('reset clears the stored value', () => {
-    const auth = new HeaderAuth('header-test', { headerName: 'X-Api-Key', headerValue: 'secret-value', stores });
+  it("reset clears every configured header's stored value", () => {
+    const auth = new HeaderAuth('header-test', {
+      headers: [
+        { id: 'h1', name: 'X-Api-Key' },
+        { id: 'h2', name: 'X-Client-Id' },
+      ],
+      stores,
+    });
+    auth.setValue('h1', 'secret-value');
+    auth.setValue('h2', 'client-123');
 
     auth.reset();
 
-    expect(() => auth.getHeaders()).toThrow(/no header value set/);
+    expect(() => auth.getHeaders()).toThrow(/no value set/);
+    expect(auth.getValue('h1')).toBeNull();
+    expect(auth.getValue('h2')).toBeNull();
+  });
+
+  it('a header whose id equals the connection id uses the pre-multi-header property key format', () => {
+    const auth = new HeaderAuth('header-test', { headers: [{ id: 'header-test', name: 'X-Api-Key' }], stores });
+
+    auth.setValue('header-test', 'secret-value');
+
+    expect(stores.script.getProperty('HeaderAuth.header-test.value')).toBe('secret-value');
+  });
+
+  it('any other header gets its own suffixed property key', () => {
+    const auth = new HeaderAuth('header-test', { headers: [{ id: 'h2', name: 'X-Client-Id' }], stores });
+
+    auth.setValue('h2', 'client-123');
+
+    expect(stores.script.getProperty('HeaderAuth.header-test.h2.value')).toBe('client-123');
   });
 
   it('defaults to ScriptProperties, since a header secret is typically shared', () => {
-    new HeaderAuth('header-store-test', { headerName: 'X-Api-Key', headerValue: 'shared-secret', stores });
+    const auth = new HeaderAuth('header-store-test', { headers: [{ id: 'h1', name: 'X-Api-Key' }], stores });
 
-    expect(stores.script.getProperty('HeaderAuth.header-store-test.value')).toBe('shared-secret');
-    expect(stores.user.getProperty('HeaderAuth.header-store-test.value')).toBeNull();
+    auth.setValue('h1', 'shared-secret');
+
+    expect(stores.script.getProperty('HeaderAuth.header-store-test.h1.value')).toBe('shared-secret');
+    expect(stores.user.getProperty('HeaderAuth.header-store-test.h1.value')).toBeNull();
   });
 
   it('isolates the value in UserProperties when propertyStore is "user"', () => {
     const auth = new HeaderAuth('header-user-store-test', {
-      headerName: 'X-Api-Key',
-      headerValue: 'my-own-secret',
+      headers: [{ id: 'h1', name: 'X-Api-Key' }],
       propertyStore: 'user',
       stores,
     });
+    auth.setValue('h1', 'my-own-secret');
 
-    expect(stores.user.getProperty('HeaderAuth.header-user-store-test.value')).toBe('my-own-secret');
-    expect(stores.script.getProperty('HeaderAuth.header-user-store-test.value')).toBeNull();
-    expect(auth.getValue()).toBe('my-own-secret');
+    expect(stores.user.getProperty('HeaderAuth.header-user-store-test.h1.value')).toBe('my-own-secret');
+    expect(stores.script.getProperty('HeaderAuth.header-user-store-test.h1.value')).toBeNull();
+    expect(auth.getValue('h1')).toBe('my-own-secret');
   });
 });

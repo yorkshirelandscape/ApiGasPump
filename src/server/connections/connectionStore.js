@@ -2,13 +2,31 @@ import { HeaderAuth } from '../api/auth/HeaderAuth.js';
 
 const STORAGE_KEY = 'ApiGasPump.connections';
 
+// Read-time-only migration for connections saved before multi-header
+// support existed (headerName: string) - synthesizes the equivalent
+// headers array rather than rewriting stored data. Reuses the
+// connection's own id as this single legacy header's id, which is
+// what makes HeaderAuth's property-key scheme find its secret at the
+// exact key it's always lived at (see HeaderAuth.js's #propertyKey) -
+// no secret ever needs to move. Never persisted back; every load just
+// re-derives this the same way, and any future save through
+// connections.js's saveConnection naturally writes the real headers
+// array going forward.
+function migrateConnection(connection) {
+  if (connection.authType === 'header' && !connection.headers && connection.headerName) {
+    return { ...connection, headers: [{ id: connection.id, name: connection.headerName }] };
+  }
+  return connection;
+}
+
 // Config metadata (as opposed to secret values) always lives in the
 // script-wide store, regardless of any individual connection's own
 // propertyStore choice (that choice only applies to secrets) - every
 // editor of a shared script should see the same set of connections.
 function loadAll(stores) {
   const raw = stores.script.getProperty(STORAGE_KEY);
-  return raw ? JSON.parse(raw) : [];
+  const connections = raw ? JSON.parse(raw) : [];
+  return connections.map(migrateConnection);
 }
 
 function saveAll(connections, stores) {
@@ -65,7 +83,7 @@ function deleteConnection(id, stores) {
   );
 
   if (target && target.authType === 'header') {
-    new HeaderAuth(id, { headerName: target.headerName, propertyStore: target.propertyStore, stores }).reset();
+    new HeaderAuth(id, { headers: target.headers, propertyStore: target.propertyStore, stores }).reset();
   }
 }
 

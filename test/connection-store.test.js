@@ -56,22 +56,22 @@ describe('connectionStore', () => {
     expect(listConnections(stores)).toEqual([]);
   });
 
-  it("deleteConnection clears a header-auth connection's stored secret", () => {
-    saveConnection(
-      {
-        id: 'conn-header',
-        name: 'Header conn',
-        authType: 'header',
-        headerName: 'X-Api-Key',
-      },
-      stores
-    );
-    new HeaderAuth('conn-header', { headerName: 'X-Api-Key', headerValue: 'shh', stores });
-    expect(new HeaderAuth('conn-header', { headerName: 'X-Api-Key', stores }).getValue()).toBe('shh');
+  it("deleteConnection clears every one of a header-auth connection's stored secrets", () => {
+    const headers = [
+      { id: 'h1', name: 'X-Api-Key' },
+      { id: 'h2', name: 'X-Client-Id' },
+    ];
+    saveConnection({ id: 'conn-header', name: 'Header conn', authType: 'header', headers }, stores);
+    const auth = new HeaderAuth('conn-header', { headers, stores });
+    auth.setValue('h1', 'shh');
+    auth.setValue('h2', 'client-123');
+    expect(auth.getValue('h1')).toBe('shh');
+    expect(auth.getValue('h2')).toBe('client-123');
 
     deleteConnection('conn-header', stores);
 
-    expect(new HeaderAuth('conn-header', { headerName: 'X-Api-Key', stores }).getValue()).toBeNull();
+    expect(auth.getValue('h1')).toBeNull();
+    expect(auth.getValue('h2')).toBeNull();
   });
 
   it('deleteConnection on a non-header connection does not touch HeaderAuth storage', () => {
@@ -81,23 +81,13 @@ describe('connectionStore', () => {
   });
 
   it('deleteConnection clears a user-store header secret from the user store, not the script store', () => {
+    const headers = [{ id: 'h1', name: 'X-Api-Key' }];
     saveConnection(
-      {
-        id: 'conn-header-user',
-        name: 'Header conn',
-        authType: 'header',
-        headerName: 'X-Api-Key',
-        propertyStore: 'user',
-      },
+      { id: 'conn-header-user', name: 'Header conn', authType: 'header', headers, propertyStore: 'user' },
       stores
     );
-    new HeaderAuth('conn-header-user', {
-      headerName: 'X-Api-Key',
-      headerValue: 'shh',
-      propertyStore: 'user',
-      stores,
-    });
-    expect(stores.user.getProperty('HeaderAuth.conn-header-user.value')).toBe('shh');
+    new HeaderAuth('conn-header-user', { headers, propertyStore: 'user', stores }).setValue('h1', 'shh');
+    expect(stores.user.getProperty('HeaderAuth.conn-header-user.h1.value')).toBe('shh');
 
     deleteConnection('conn-header-user', stores);
 
@@ -105,6 +95,30 @@ describe('connectionStore', () => {
     // propertyStore the connection was actually configured with, not
     // HeaderAuth's 'script' default - otherwise the real secret is
     // orphaned in 'user' storage while reset() clears the wrong bucket.
-    expect(stores.user.getProperty('HeaderAuth.conn-header-user.value')).toBeNull();
+    expect(stores.user.getProperty('HeaderAuth.conn-header-user.h1.value')).toBeNull();
+  });
+
+  it('deleteConnection on a legacy (pre-multi-header) connection clears its secret at the old property key', () => {
+    // Saved with the old headerName field, no headers array at all -
+    // exactly what a connection saved before multi-header support
+    // existed looks like in storage.
+    saveConnection({ id: 'conn-legacy', name: 'Legacy conn', authType: 'header', headerName: 'X-Api-Key' }, stores);
+    new HeaderAuth('conn-legacy', { headers: [{ id: 'conn-legacy', name: 'X-Api-Key' }], stores }).setValue(
+      'conn-legacy',
+      'shh'
+    );
+    expect(stores.script.getProperty('HeaderAuth.conn-legacy.value')).toBe('shh');
+
+    deleteConnection('conn-legacy', stores);
+
+    expect(stores.script.getProperty('HeaderAuth.conn-legacy.value')).toBeNull();
+  });
+
+  it('listConnections migrates a legacy headerName-only connection into a headers array on read', () => {
+    saveConnection({ id: 'conn-legacy', name: 'Legacy conn', authType: 'header', headerName: 'X-Api-Key' }, stores);
+
+    const [connection] = listConnections(stores);
+
+    expect(connection.headers).toEqual([{ id: 'conn-legacy', name: 'X-Api-Key' }]);
   });
 });

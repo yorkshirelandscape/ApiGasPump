@@ -15,12 +15,13 @@ describe('buildAuth', () => {
     expect(buildAuth({ id: 'c1', authType: 'none' }, stores)).toBeInstanceOf(NoAuth);
   });
 
-  it('builds a HeaderAuth instance for authType "header", keyed by connection id', () => {
-    const auth = buildAuth({ id: 'c2', authType: 'header', headerName: 'X-Api-Key' }, stores);
+  it('builds a HeaderAuth instance for authType "header", passing its headers array through', () => {
+    const headers = [{ id: 'h1', name: 'X-Api-Key' }];
+    const auth = buildAuth({ id: 'c2', authType: 'header', headers }, stores);
 
     expect(auth).toBeInstanceOf(HeaderAuth);
-    auth.setValue('secret');
-    expect(new HeaderAuth('c2', { headerName: 'X-Api-Key', stores }).getValue()).toBe('secret');
+    auth.setValue('h1', 'secret');
+    expect(new HeaderAuth('c2', { headers, stores }).getValue('h1')).toBe('secret');
   });
 
   it('builds an OAuth2Auth instance for authType "oauth2", forcing the authorization_code grant type', () => {
@@ -49,16 +50,16 @@ describe('buildAuth', () => {
   });
 
   it('passes propertyStore through to HeaderAuth', () => {
-    buildAuth({ id: 'c5', authType: 'header', headerName: 'X-Api-Key', propertyStore: 'user' }, stores).setValue(
-      'secret'
-    );
+    const headers = [{ id: 'c5', name: 'X-Api-Key' }];
+    buildAuth({ id: 'c5', authType: 'header', headers, propertyStore: 'user' }, stores).setValue('c5', 'secret');
 
     expect(stores.user.getProperty('HeaderAuth.c5.value')).toBe('secret');
     expect(stores.script.getProperty('HeaderAuth.c5.value')).toBeNull();
   });
 
   it('defaults HeaderAuth to script-store when propertyStore is omitted', () => {
-    buildAuth({ id: 'c6', authType: 'header', headerName: 'X-Api-Key' }, stores).setValue('secret');
+    const headers = [{ id: 'c6', name: 'X-Api-Key' }];
+    buildAuth({ id: 'c6', authType: 'header', headers }, stores).setValue('c6', 'secret');
 
     expect(stores.script.getProperty('HeaderAuth.c6.value')).toBe('secret');
   });

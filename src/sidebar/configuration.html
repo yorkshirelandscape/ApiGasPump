@@ -111,6 +111,23 @@
         margin-left: auto;
         font-size: 14px;
       }
+      .header-row,
+      .variable-row {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        margin-top: 4px;
+      }
+      .header-row input,
+      .variable-row input {
+        flex: 1;
+        width: auto;
+        margin-top: 0;
+      }
+      .header-row button,
+      .variable-row button {
+        flex: none;
+      }
       .checkbox-label {
         display: flex;
         align-items: center;
@@ -201,11 +218,8 @@
           </div>
 
           <div class="header-fields" id="conn-headerFields">
-            <label>Header name<input id="conn-headerName" type="text" placeholder="X-Api-Key" /></label>
-            <label
-              >Secret value <span class="hint">(blank = keep current)</span
-              ><input id="conn-headerSecretValue" type="password"
-            /></label>
+            <div id="conn-headerRows"></div>
+            <button id="conn-addHeaderButton" type="button">Add header</button>
           </div>
 
           <div class="oauth2-fields" id="conn-oauth2Fields">
@@ -261,7 +275,11 @@
             </select>
           </label>
           <label
-            >Payload <span class="hint">(request body, optional)</span><textarea id="query-payload"></textarea>
+            >Payload
+            <span class="hint"
+              >(request body, optional - if you add Variables below, this becomes just the GraphQL query text, and the
+              full request body is built for you)</span
+            ><textarea id="query-payload"></textarea>
           </label>
           <label class="checkbox-label"
             ><input type="checkbox" id="query-expandArraysAsColumns" />Expand nested arrays as columns</label
@@ -271,6 +289,14 @@
             rows)
           </div>
           <div class="graphql-fields" id="query-graphqlFields">
+            <div class="options-group">
+              Variables
+              <span class="hint"
+                >(numbers/true/false/null/{...} are used as their real type; anything else is used as plain text)</span
+              >
+              <div id="query-variableRows"></div>
+              <button id="query-addVariableButton" type="button">Add variable</button>
+            </div>
             <label
               >Response root path
               <span class="hint">(navigate into the response before flattening, e.g. data/mySessions/edges)</span
@@ -279,8 +305,8 @@
             <label
               >Pagination: page info path
               <span class="hint"
-                >(optional - path to a Relay-style pageInfo object with hasNextPage/endCursor, sibling to the
-                response root path above, e.g. data/mySessions/pageInfo)</span
+                >(optional - path to a Relay-style pageInfo object with hasNextPage/endCursor, sibling to the response
+                root path above, e.g. data/mySessions/pageInfo)</span
               ><input id="query-paginationPageInfoPath" type="text" placeholder="data/mySessions/pageInfo"
             /></label>
             <label
@@ -398,7 +424,25 @@
           return connection.status && connection.status.authorized ? 'Authorized' : 'Not authorized yet';
         }
         if (connection.authType === 'header') {
-          return connection.status && connection.status.hasSecret ? 'Secret set' : 'No secret set';
+          var headers = (connection.status && connection.status.headers) || [];
+          if (headers.length === 0) {
+            return 'No headers configured';
+          }
+          var set = headers.filter(function (header) {
+            return header.hasSecret;
+          }).length;
+          if (set === headers.length) {
+            return set === 1 ? 'Secret set' : set + '/' + headers.length + ' secrets set';
+          }
+          var missing = headers
+            .filter(function (header) {
+              return !header.hasSecret;
+            })
+            .map(function (header) {
+              return header.name;
+            })
+            .join(', ');
+          return set + '/' + headers.length + ' secrets set (missing: ' + missing + ')';
         }
         return 'No auth required';
       }
@@ -476,6 +520,31 @@
         });
       }
 
+      // Appends one header row to the form. header is {id, name} for an
+      // existing header (id carried via a data attribute, needed at
+      // save time to know which is new vs. already-saved) or omitted
+      // entirely for a blank new row. The secret-value input follows
+      // the same "blank = keep current" convention the single-header
+      // form used to have, now per-row.
+      function addHeaderRow(header) {
+        var row = document.createElement('div');
+        row.className = 'header-row';
+        row.dataset.headerId = (header && header.id) || '';
+        row.innerHTML =
+          '<input type="text" class="header-row-name" placeholder="X-Api-Key" />' +
+          '<input type="password" class="header-row-value" placeholder="blank = keep current" />' +
+          '<button type="button">✕</button>';
+        row.querySelector('.header-row-name').value = (header && header.name) || '';
+        row.querySelector('button').addEventListener('click', function () {
+          row.remove();
+        });
+        byId('conn-headerRows').appendChild(row);
+      }
+
+      function resetHeaderRows() {
+        byId('conn-headerRows').innerHTML = '';
+      }
+
       function showAuthTypeFields() {
         var authType = byId('conn-authType').value;
         byId('conn-headerFields').style.display = authType === 'header' ? 'block' : 'none';
@@ -500,8 +569,7 @@
         byId('conn-name').value = '';
         byId('conn-authType').value = 'none';
         byId('conn-propertyStore').value = 'script';
-        byId('conn-headerName').value = '';
-        byId('conn-headerSecretValue').value = '';
+        resetHeaderRows();
         byId('conn-oauth2ClientId').value = '';
         byId('conn-oauth2ClientSecret').value = '';
         byId('conn-oauth2AuthEndpoint').value = '';
@@ -526,7 +594,7 @@
         byId('conn-authType').value = connection.authType;
         byId('conn-propertyStore').value =
           connection.propertyStore || (connection.authType === 'oauth2' ? 'user' : 'script');
-        byId('conn-headerName').value = connection.headerName || '';
+        (connection.headers || []).forEach(addHeaderRow);
         if (connection.oauth2) {
           byId('conn-oauth2ClientId').value = connection.oauth2.clientId || '';
           byId('conn-oauth2ClientSecret').value = connection.oauth2.clientSecret || '';
@@ -553,11 +621,21 @@
           config.id = editingConnectionId;
         }
 
-        var secretValue = '';
+        var headerRows = [];
         if (authType === 'header') {
           config.propertyStore = byId('conn-propertyStore').value;
-          config.headerName = byId('conn-headerName').value.trim();
-          secretValue = byId('conn-headerSecretValue').value;
+          headerRows = Array.prototype.slice
+            .call(byId('conn-headerRows').querySelectorAll('.header-row'))
+            .map(function (row) {
+              return {
+                id: row.dataset.headerId || undefined,
+                name: row.querySelector('.header-row-name').value.trim(),
+                value: row.querySelector('.header-row-value').value,
+              };
+            });
+          config.headers = headerRows.map(function (row) {
+            return row.id ? { id: row.id, name: row.name } : { name: row.name };
+          });
         } else if (authType === 'oauth2') {
           config.propertyStore = byId('conn-propertyStore').value;
           config.oauth2 = {
@@ -572,22 +650,47 @@
         byId('conn-formError').textContent = '';
         google.script.run
           .withSuccessHandler(function (saved) {
-            if (secretValue) {
-              google.script.run
-                .withSuccessHandler(function () {
-                  cancelConnectionForm();
-                  refreshConnections();
-                })
-                .withFailureHandler(function (error) {
-                  byId('conn-formError').textContent =
-                    'Connection saved, but setting the secret failed: ' + (error.message || error);
-                  refreshConnections();
-                })
-                .setConnectionSecret(saved.id, secretValue);
-            } else {
+            // headerRows and saved.headers are positionally aligned -
+            // saveConnection() preserves array order, only filling in
+            // an id for rows that arrived without one.
+            var pending = [];
+            headerRows.forEach(function (row, index) {
+              if (row.value && saved.headers[index]) {
+                pending.push({ headerId: saved.headers[index].id, name: row.name, value: row.value });
+              }
+            });
+            if (pending.length === 0) {
               cancelConnectionForm();
               refreshConnections();
+              return;
             }
+            var remaining = pending.length;
+            var failures = [];
+            pending.forEach(function (secret) {
+              google.script.run
+                .withSuccessHandler(function () {
+                  remaining--;
+                  if (remaining === 0) {
+                    if (failures.length > 0) {
+                      byId('conn-formError').textContent =
+                        'Connection saved, but setting some secrets failed: ' + failures.join('; ');
+                    } else {
+                      cancelConnectionForm();
+                    }
+                    refreshConnections();
+                  }
+                })
+                .withFailureHandler(function (error) {
+                  failures.push(secret.name + ': ' + (error.message || error));
+                  remaining--;
+                  if (remaining === 0) {
+                    byId('conn-formError').textContent =
+                      'Connection saved, but setting some secrets failed: ' + failures.join('; ');
+                    refreshConnections();
+                  }
+                })
+                .setConnectionSecret(saved.id, secret.headerId, secret.value);
+            });
           })
           .withFailureHandler(function (error) {
             byId('conn-formError').textContent = error.message || String(error);
@@ -786,6 +889,30 @@
         });
       }
 
+      // Appends one variable row to the form. variable is {name, value}
+      // for an existing variable, or omitted for a blank new row. No id
+      // tracking needed here (unlike header rows) - variables aren't
+      // secrets and carry no separate storage of their own, so the
+      // whole list is just saved as plain config each time.
+      function addVariableRow(variable) {
+        var row = document.createElement('div');
+        row.className = 'variable-row';
+        row.innerHTML =
+          '<input type="text" class="variable-row-name" placeholder="after" />' +
+          '<input type="text" class="variable-row-value" placeholder="null" />' +
+          '<button type="button">✕</button>';
+        row.querySelector('.variable-row-name').value = (variable && variable.name) || '';
+        row.querySelector('.variable-row-value').value = (variable && variable.value) || '';
+        row.querySelector('button').addEventListener('click', function () {
+          row.remove();
+        });
+        byId('query-variableRows').appendChild(row);
+      }
+
+      function resetVariableRows() {
+        byId('query-variableRows').innerHTML = '';
+      }
+
       // GraphQL-specific fields (response root path, pagination) are
       // hidden for "Simple / REST" - they're rare/confusing for a plain
       // REST call, and this project has no non-GraphQL pagination
@@ -811,6 +938,7 @@
         byId('query-endpoint').value = '';
         byId('query-method').value = 'GET';
         byId('query-payload').value = '';
+        resetVariableRows();
         byId('query-responseRootPath').value = '';
         byId('query-expandArraysAsColumns').checked = true;
         byId('query-paginationPageInfoPath').value = '';
@@ -848,12 +976,16 @@
         byId('query-name').value = query.name || '';
         // Infer from whatever's actually stored, since apiStyle itself
         // isn't a persisted field - just a form-display convenience.
-        byId('query-apiStyle').value = query.responseRootPath || query.paginationPageInfoPath ? 'graphql' : 'rest';
+        byId('query-apiStyle').value =
+          query.responseRootPath || query.paginationPageInfoPath || (query.variables || []).length > 0
+            ? 'graphql'
+            : 'rest';
         showApiStyleFields();
         byId('query-connectionId').value = query.connectionId;
         byId('query-endpoint').value = query.endpoint || '';
         byId('query-method').value = query.method || 'GET';
         byId('query-payload').value = query.payload || '';
+        (query.variables || []).forEach(addVariableRow);
         byId('query-responseRootPath').value = query.responseRootPath || '';
         byId('query-expandArraysAsColumns').checked = query.expandArraysAsColumns !== false;
         byId('query-paginationPageInfoPath').value = query.paginationPageInfoPath || '';
@@ -880,6 +1012,17 @@
           endpoint: byId('query-endpoint').value.trim(),
           method: byId('query-method').value,
           payload: byId('query-payload').value,
+          variables: Array.prototype.slice
+            .call(byId('query-variableRows').querySelectorAll('.variable-row'))
+            .map(function (row) {
+              return {
+                name: row.querySelector('.variable-row-name').value.trim(),
+                value: row.querySelector('.variable-row-value').value,
+              };
+            })
+            .filter(function (variable) {
+              return variable.name;
+            }),
           responseRootPath: byId('query-responseRootPath').value.trim(),
           expandArraysAsColumns: byId('query-expandArraysAsColumns').checked,
           paginationPageInfoPath: byId('query-paginationPageInfoPath').value.trim(),
@@ -1040,12 +1183,18 @@
       byId('conn-saveButton').addEventListener('click', saveConnectionClicked);
       byId('conn-cancelButton').addEventListener('click', cancelConnectionForm);
       byId('conn-authType').addEventListener('change', onAuthTypeChanged);
+      byId('conn-addHeaderButton').addEventListener('click', function () {
+        addHeaderRow();
+      });
 
       byId('query-addButton').addEventListener('click', startAddQuery);
       byId('query-runAllButton').addEventListener('click', runAllClicked);
       byId('query-saveButton').addEventListener('click', saveQueryClicked);
       byId('query-cancelButton').addEventListener('click', cancelQueryForm);
       byId('query-apiStyle').addEventListener('change', onApiStyleChanged);
+      byId('query-addVariableButton').addEventListener('click', function () {
+        addVariableRow();
+      });
 
       // "Authorize" opens the OAuth consent flow in a separate tab, and
       // other state can change while this sidebar isn't the focused tab

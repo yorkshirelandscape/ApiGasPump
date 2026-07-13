@@ -157,6 +157,62 @@ describe('buildJob', () => {
     });
   });
 
+  it('composes a {query, variables} envelope when structured variables are configured, coercing each value', () => {
+    const query = {
+      id: 'query-10',
+      connectionId: 'conn-1',
+      endpoint: 'https://example.com/graphql',
+      payload: 'query($after: String) { sessions(after: $after) { id } }',
+      variables: [
+        { name: 'after', value: 'null' },
+        { name: 'first', value: '10' },
+        { name: 'active', value: 'true' },
+        { name: 'filter', value: '{"tag":"gm"}' },
+        { name: 'label', value: 'not json' },
+      ],
+      destination: 'Dest',
+    };
+    const connection = { id: 'conn-1', authType: 'none' };
+
+    const built = buildJob(query, connection, stores).queryDef.buildRequest();
+
+    expect(JSON.parse(built.body)).toEqual({
+      query: 'query($after: String) { sessions(after: $after) { id } }',
+      variables: { after: null, first: 10, active: true, filter: { tag: 'gm' }, label: 'not json' },
+    });
+  });
+
+  it('leaves payload untouched (no envelope) when variables is absent - every query saved before this feature existed', () => {
+    const query = {
+      id: 'query-11',
+      connectionId: 'conn-1',
+      endpoint: 'https://example.com/graphql',
+      payload: '{"query":"{ x }","variables":{"after":null}}',
+      destination: 'Dest',
+    };
+    const connection = { id: 'conn-1', authType: 'none' };
+
+    const built = buildJob(query, connection, stores).queryDef.buildRequest();
+
+    expect(built.body).toBe('{"query":"{ x }","variables":{"after":null}}');
+  });
+
+  it('leaves payload untouched when variables is an empty array', () => {
+    const query = {
+      id: 'query-12',
+      connectionId: 'conn-1',
+      endpoint: 'https://example.com/api',
+      payload: 'raw body text',
+      variables: [],
+      destination: 'Dest',
+    };
+    const connection = { id: 'conn-1', authType: 'none' };
+
+    const built = buildJob(query, connection, stores).queryDef.buildRequest();
+
+    expect(built.body).toBe('raw body text');
+  });
+
   it("the job's transform unwraps ImportJsonClient's single-page result", () => {
     const query = { id: 'query-4', connectionId: 'conn-1', endpoint: 'https://example.com/api', destination: 'Dest' };
     const connection = { id: 'conn-1', authType: 'none' };

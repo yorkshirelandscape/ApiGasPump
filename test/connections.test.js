@@ -1,6 +1,7 @@
 import { jest } from '@jest/globals';
 
 import { HeaderAuth } from '../src/server/api/auth/HeaderAuth.js';
+import { exportSecret } from '../src/server/api/auth/secretSharing.js';
 import {
   deleteConnection,
   getConnectionAuthorizationUrl,
@@ -55,24 +56,29 @@ describe('connections server functions', () => {
     expect(() => getConnectionAuthorizationUrl('missing', stores)).toThrow(/No connection found/);
   });
 
-  it("shareConnectionSecret exports the connection's stored header value, importable elsewhere", () => {
-    saveConnection(
+  it('shareConnectionSecret exports every header value as one bundle, importable elsewhere', () => {
+    const saved = saveConnection(
       {
         id: 'header-conn',
         name: 'Header conn',
         authType: 'header',
-        headerName: 'X-Api-Key',
+        headers: [{ name: 'X-Api-Key' }, { name: 'X-Client-Id' }],
       },
       stores
     );
-    new HeaderAuth('header-conn', { headerName: 'X-Api-Key', headerValue: 'top-secret', stores });
+    setConnectionSecret('header-conn', saved.headers[0].id, 'top-secret', stores);
+    setConnectionSecret('header-conn', saved.headers[1].id, 'client-123', stores);
 
     const blob = shareConnectionSecret('header-conn', 'a passphrase', stores);
 
-    new HeaderAuth('header-conn', { headerName: 'X-Api-Key', stores }).reset();
-    importConnectionSecret('header-conn', blob, 'a passphrase', stores);
+    new HeaderAuth('header-conn', { headers: saved.headers, stores }).reset();
+    const result = importConnectionSecret('header-conn', blob, 'a passphrase', stores);
 
-    expect(new HeaderAuth('header-conn', { headerName: 'X-Api-Key', stores }).getValue()).toBe('top-secret');
+    expect(new HeaderAuth('header-conn', { headers: saved.headers, stores }).getHeaders()).toEqual({
+      'X-Api-Key': 'top-secret',
+      'X-Client-Id': 'client-123',
+    });
+    expect(result).toEqual({ imported: ['X-Api-Key', 'X-Client-Id'], skipped: [] });
   });
 
   it('shareConnectionSecret throws for a non-header connection', () => {
@@ -87,18 +93,52 @@ describe('connections server functions', () => {
         id: 'header-conn-empty',
         name: 'Header conn',
         authType: 'header',
-        headerName: 'X-Api-Key',
+        headers: [{ name: 'X-Api-Key' }],
       },
       stores
     );
 
-    expect(() => shareConnectionSecret('header-conn-empty', 'pass', stores)).toThrow(/no secret set/);
+    expect(() => shareConnectionSecret('header-conn-empty', 'pass', stores)).toThrow(/no secrets set/);
   });
 
   it('importConnectionSecret throws for a non-header connection', () => {
     saveConnection({ id: 'none-conn', name: 'None', authType: 'none' }, stores);
 
     expect(() => importConnectionSecret('none-conn', 'blob', 'pass', stores)).toThrow(/not a header-auth connection/);
+  });
+
+  it('importConnectionSecret skips a header from the blob that is no longer configured', () => {
+    const saved = saveConnection(
+      { id: 'header-conn2', name: 'Header conn', authType: 'header', headers: [{ name: 'X-Api-Key' }] },
+      stores
+    );
+    setConnectionSecret('header-conn2', saved.headers[0].id, 'top-secret', stores);
+    const blob = shareConnectionSecret('header-conn2', 'a passphrase', stores);
+
+    // Header renamed since the blob was exported.
+    saveConnection(
+      { id: 'header-conn2', name: 'Header conn', authType: 'header', headers: [{ name: 'X-Api-Key-Renamed' }] },
+      stores
+    );
+
+    const result = importConnectionSecret('header-conn2', blob, 'a passphrase', stores);
+
+    expect(result).toEqual({ imported: [], skipped: ['X-Api-Key'] });
+  });
+
+  it('importConnectionSecret gives a clear error for a secret shared before multi-header support existed', () => {
+    const saved = saveConnection(
+      { id: 'header-conn3', name: 'Header conn', authType: 'header', headers: [{ name: 'X-Api-Key' }] },
+      stores
+    );
+    setConnectionSecret('header-conn3', saved.headers[0].id, 'top-secret', stores);
+    // Simulates a blob from before shareConnectionSecret bundled headers
+    // as JSON - back then it just encrypted the bare secret string.
+    const legacyBlob = exportSecret('top-secret', 'a passphrase');
+
+    expect(() => importConnectionSecret('header-conn3', legacyBlob, 'a passphrase', stores)).toThrow(
+      /older version of ApiGasPump/
+    );
   });
 
   it('deleteConnection removes it from the list', () => {
@@ -109,47 +149,65 @@ describe('connections server functions', () => {
     expect(() => getConnectionAuthorizationUrl('to-delete', stores)).toThrow(/No connection found/);
   });
 
-  it("setConnectionSecret sets a header connection's value directly", () => {
-    saveConnection(
-      {
-        id: 'header-direct',
-        name: 'Header conn',
-        authType: 'header',
-        headerName: 'X-Api-Key',
-      },
+  it("setConnectionSecret sets one header connection's value directly", () => {
+    const saved = saveConnection(
+      { id: 'header-direct', name: 'Header conn', authType: 'header', headers: [{ name: 'X-Api-Key' }] },
       stores
     );
 
-    setConnectionSecret('header-direct', 'set-directly', stores);
+    setConnectionSecret('header-direct', saved.headers[0].id, 'set-directly', stores);
 
-    expect(new HeaderAuth('header-direct', { headerName: 'X-Api-Key', stores }).getValue()).toBe('set-directly');
+    expect(new HeaderAuth('header-direct', { headers: saved.headers, stores }).getValue(saved.headers[0].id)).toBe(
+      'set-directly'
+    );
   });
 
   it('setConnectionSecret throws for a non-header connection', () => {
     saveConnection({ id: 'none-conn', name: 'None', authType: 'none' }, stores);
 
-    expect(() => setConnectionSecret('none-conn', 'value', stores)).toThrow(/not a header-auth connection/);
+    expect(() => setConnectionSecret('none-conn', 'h1', 'value', stores)).toThrow(/not a header-auth connection/);
+  });
+
+  it('setConnectionSecret throws for a header id that is not on the connection', () => {
+    saveConnection(
+      { id: 'header-direct2', name: 'Header conn', authType: 'header', headers: [{ name: 'X-Api-Key' }] },
+      stores
+    );
+
+    expect(() => setConnectionSecret('header-direct2', 'no-such-header', 'value', stores)).toThrow(
+      /has no header with id/
+    );
+  });
+
+  it('saveConnection rejects duplicate header names on the same connection', () => {
+    expect(() =>
+      saveConnection(
+        {
+          id: 'header-dupe',
+          name: 'Header conn',
+          authType: 'header',
+          headers: [{ name: 'X-Api-Key' }, { name: 'X-Api-Key' }],
+        },
+        stores
+      )
+    ).toThrow(/Duplicate header name/);
+  });
+
+  it('saveConnection rejects a blank header name', () => {
+    expect(() =>
+      saveConnection({ id: 'header-blank', name: 'Header conn', authType: 'header', headers: [{ name: '  ' }] }, stores)
+    ).toThrow(/Every header needs a name/);
   });
 
   it('listConnections annotates each connection with a status summary', () => {
     saveConnection({ id: 'none-conn', name: 'None', authType: 'none' }, stores);
-    saveConnection(
-      {
-        id: 'header-set',
-        name: 'Header set',
-        authType: 'header',
-        headerName: 'X-Api-Key',
-      },
+    const headerSet = saveConnection(
+      { id: 'header-set', name: 'Header set', authType: 'header', headers: [{ name: 'X-Api-Key' }] },
       stores
     );
-    setConnectionSecret('header-set', 'a-value', stores);
+    setConnectionSecret('header-set', headerSet.headers[0].id, 'a-value', stores);
     saveConnection(
-      {
-        id: 'header-unset',
-        name: 'Header unset',
-        authType: 'header',
-        headerName: 'X-Api-Key',
-      },
+      { id: 'header-unset', name: 'Header unset', authType: 'header', headers: [{ name: 'X-Api-Key' }] },
       stores
     );
     saveConnection(
@@ -170,8 +228,14 @@ describe('connections server functions', () => {
     const byId = Object.fromEntries(listConnections(stores).map((c) => [c.id, c.status]));
 
     expect(byId['none-conn']).toEqual({});
-    expect(byId['header-set']).toEqual({ hasSecret: true });
-    expect(byId['header-unset']).toEqual({ hasSecret: false });
+    expect(byId['header-set']).toEqual({
+      hasSecret: true,
+      headers: [{ id: expect.any(String), name: 'X-Api-Key', hasSecret: true }],
+    });
+    expect(byId['header-unset']).toEqual({
+      hasSecret: false,
+      headers: [{ id: expect.any(String), name: 'X-Api-Key', hasSecret: false }],
+    });
     expect(byId['oauth-authorized']).toEqual({ authorized: true });
   });
 
@@ -258,7 +322,10 @@ describe('connections server functions', () => {
     });
 
     it('is a no-op for a header-auth connection', () => {
-      saveConnection({ id: 'header-conn', name: 'Header conn', authType: 'header', headerName: 'X-Api-Key' }, stores);
+      saveConnection(
+        { id: 'header-conn', name: 'Header conn', authType: 'header', headers: [{ name: 'X-Api-Key' }] },
+        stores
+      );
 
       toggleConnectionAuth('header-conn', stores);
 

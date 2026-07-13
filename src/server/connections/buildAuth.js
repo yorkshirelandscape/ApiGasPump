@@ -9,9 +9,12 @@ import { OAuth2Auth } from '../api/auth/OAuth2Auth.js';
  * OAuth2, the underlying OAuth2 library's token storage - be shared
  * across every query built against this connection, rather than each
  * query needing its own separate authorization.
- * @param {{id: string, authType: 'none'|'header'|'oauth2', headerName?: string, oauth2?: object, propertyStore?: 'user'|'script'}} config
+ * @param {{id: string, authType: 'none'|'header'|'oauth2', headers?: Array<{id: string, name: string}>, oauth2?: object, propertyStore?: 'user'|'script'}} config
  *   propertyStore, if omitted, falls back to each strategy's own default
  *   (HeaderAuth: 'script', OAuth2Auth: 'user') - see their JSDoc for why.
+ *   config.headers is expected to already be normalized (legacy
+ *   headerName-only connections synthesized into a headers array) by
+ *   the time it reaches here - see connectionStore.js's load path.
  * @param {{user: GoogleAppsScript.Properties.Properties, script: GoogleAppsScript.Properties.Properties}} stores
  *   Must come from the consuming project's own PropertiesService calls -
  *   see propertyStore.js for why buildAuth can't obtain these itself.
@@ -20,7 +23,7 @@ import { OAuth2Auth } from '../api/auth/OAuth2Auth.js';
 function buildAuth(config, stores) {
   switch (config.authType) {
     case 'header':
-      return new HeaderAuth(config.id, { headerName: config.headerName, propertyStore: config.propertyStore, stores });
+      return new HeaderAuth(config.id, { headers: config.headers, propertyStore: config.propertyStore, stores });
     case 'oauth2':
       return new OAuth2Auth(config.id, {
         ...config.oauth2,

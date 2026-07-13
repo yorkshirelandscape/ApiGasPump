@@ -59,7 +59,7 @@ function createApiGasPump(scriptProperties, userProperties, scriptId) {
     getConnectionAuthorizationUrl: (id) => getConnectionAuthorizationUrl(id, stores),
     shareConnectionSecret: (id, passphrase) => shareConnectionSecret(id, passphrase, stores),
     importConnectionSecret: (id, blob, passphrase) => importConnectionSecret(id, blob, passphrase, stores),
-    setConnectionSecret: (id, value) => setConnectionSecret(id, value, stores),
+    setConnectionSecret: (id, headerId, value) => setConnectionSecret(id, headerId, value, stores),
     getConnectionIdByName: (name) => getConnectionIdByName(name, stores),
     getOAuth2CallbackUri: () => getOAuth2CallbackUri(scriptId),
 

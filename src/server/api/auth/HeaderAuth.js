@@ -1,65 +1,73 @@
 import { resolvePropertyStore } from './propertyStore.js';
 
 /**
- * Auth strategy for APIs that expect a fixed header (e.g. an API
- * key/secret) on every request, with no interactive consent flow.
- * Implements the common auth strategy interface: getHeaders(),
- * hasAccess(), getAuthorizationUrl(), reset().
+ * Auth strategy for APIs that expect one or more fixed headers (e.g.
+ * an API key and a client id) on every request, with no interactive
+ * consent flow. Implements the common auth strategy interface:
+ * getHeaders(), hasAccess(), getAuthorizationUrl(), reset().
  */
 class HeaderAuth {
   /**
-   * @param {string} id Unique identifier for this auth strategy instance;
-   *   used to key the stored header value in the chosen property store.
-   * @param {{ headerName: string, headerValue?: string, propertyStore?: 'user'|'script', stores: {user: GoogleAppsScript.Properties.Properties, script: GoogleAppsScript.Properties.Properties} }} options
-   *   headerValue is optional at construction time; call setValue()
-   *   separately if it isn't known yet. propertyStore defaults to
-   *   'script' since a header secret is typically one value shared by
-   *   everyone who runs the script, not something each user has their
-   *   own copy of - use 'user' if each person should supply their own
-   *   (e.g. via the secret-sharing import flow) instead. stores must be
-   *   supplied by the caller (ultimately the consuming project's own
+   * @param {string} id Unique identifier for this auth strategy instance
+   *   (its owning connection's own id) - part of every header's stored
+   *   property key.
+   * @param {{ headers: Array<{id: string, name: string}>, propertyStore?: 'user'|'script', stores: {user: GoogleAppsScript.Properties.Properties, script: GoogleAppsScript.Properties.Properties} }} options
+   *   headers lists this connection's configured headers - each with
+   *   its own stable id (not array position, so reordering/renaming a
+   *   header in the UI can never misattribute an existing secret) and
+   *   its current name. Values aren't passed in here; call setValue()
+   *   per header id once known. propertyStore defaults to 'script'
+   *   since header secrets are typically shared by everyone who runs
+   *   the script, not something each user has their own copy of - use
+   *   'user' if each person should supply their own (e.g. via the
+   *   secret-sharing import flow) instead. stores must be supplied by
+   *   the caller (ultimately the consuming project's own
    *   PropertiesService.getUserProperties()/getScriptProperties()) -
    *   see propertyStore.js for why this can't be resolved internally.
    */
-  constructor(id, { headerName, headerValue, propertyStore = 'script', stores } = {}) {
+  constructor(id, { headers, propertyStore = 'script', stores } = {}) {
     this.id = id;
-    this.headerName = headerName;
+    this.headers = headers || [];
     this.propertyStore = propertyStore;
     this.stores = stores;
-    if (headerValue !== undefined) {
-      this.setValue(headerValue);
-    }
   }
 
   #properties() {
     return resolvePropertyStore(this.propertyStore, this.stores);
   }
 
-  #propertyKey() {
-    return `HeaderAuth.${this.id}.value`;
+  // A header whose own id equals the connection's id is the connection's
+  // single legacy header (from before multi-header support existed) -
+  // it keeps the exact pre-existing property key format so its secret
+  // is found at the same property it's always lived at, no migration
+  // needed. Any other header (added since) gets its own suffixed key.
+  #propertyKey(headerId) {
+    return headerId === this.id ? `HeaderAuth.${this.id}.value` : `HeaderAuth.${this.id}.${headerId}.value`;
   }
 
   /**
-   * Stores the header value (e.g. an API secret).
+   * Stores one header's value (e.g. an API secret).
+   * @param {string} headerId
    * @param {string} value
    */
-  setValue(value) {
-    this.#properties().setProperty(this.#propertyKey(), value);
+  setValue(headerId, value) {
+    this.#properties().setProperty(this.#propertyKey(headerId), value);
   }
 
   /**
-   * @returns {?string} The currently stored header value, or null if unset.
+   * @param {string} headerId
+   * @returns {?string} The currently stored value for this header, or null if unset.
    */
-  getValue() {
-    return this.#properties().getProperty(this.#propertyKey());
+  getValue(headerId) {
+    return this.#properties().getProperty(this.#propertyKey(headerId));
   }
 
   getHeaders() {
-    const value = this.getValue();
-    if (!value) {
-      throw new Error(`HeaderAuth(${this.id}): no header value set. Call setValue(value) first.`);
+    const missing = this.headers.filter((header) => !this.getValue(header.id));
+    if (missing.length > 0) {
+      throw new Error(`HeaderAuth(${this.id}): no value set for "${missing[0].name}". Call setValue(...) first.`);
     }
-    return { [this.headerName]: value };
+    return this.headers.reduce((acc, header) => ({ ...acc, [header.name]: this.getValue(header.id) }), {});
   }
 
   hasAccess() {
@@ -71,7 +79,7 @@ class HeaderAuth {
   }
 
   reset() {
-    this.#properties().deleteProperty(this.#propertyKey());
+    this.headers.forEach((header) => this.#properties().deleteProperty(this.#propertyKey(header.id)));
   }
 }
 
