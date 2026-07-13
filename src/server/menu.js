@@ -28,7 +28,7 @@ const MAX_MENU_ITEMS = 5;
  * putting it first at least keeps it in a consistent position. Each
  * submenu pads its icons/labels to a common estimated width (see
  * textWidth.js) so names still start at roughly the same spot even
- * though "never"/"just now"/"3d" etc. aren't the same length.
+ * though "N/A"/"<1m"/"3d" etc. aren't the same length.
  * "Refresh all" only shows if both exist (nothing to refresh
  * otherwise). A menu can only be rebuilt when onOpen() actually runs -
  * i.e. when the spreadsheet itself is opened/reloaded, not implicitly
@@ -108,11 +108,11 @@ function buildQueriesMenu(ui, queries) {
  */
 function formatLastRun(lastRunAt) {
   if (!lastRunAt) {
-    return 'never';
+    return 'N/A';
   }
   const elapsedSeconds = Math.max(0, Math.floor((Date.now() - lastRunAt) / 1000));
   if (elapsedSeconds < 60) {
-    return 'just now';
+    return '<1m';
   }
   const minutes = Math.floor(elapsedSeconds / 60);
   if (minutes < 60) {

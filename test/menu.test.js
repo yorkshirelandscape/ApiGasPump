@@ -71,22 +71,21 @@ describe('menu', () => {
     expect(subMenuNamed('Connections').items.map((item) => item.caption)).toEqual(['🔴  Warhorn']);
   });
 
-  it('lists each query with a leading "last refreshed" label, "never" when it has none, padded to a common width', () => {
+  it('lists each query with a leading "last refreshed" label, "N/A" when it has none, padded to a common width', () => {
     saveConnection({ id: 'conn-1', name: 'Conn', authType: 'none' }, stores);
     saveQuery({ id: 'q-1', name: 'Fresh', connectionId: 'conn-1', destination: 'D1', lastRunAt: Date.now() }, stores);
     saveQuery({ id: 'q-2', name: 'Stale', connectionId: 'conn-1', destination: 'D2' }, stores);
 
     onOpen(stores);
 
-    // "never" (shorter) picks up Unicode space padding so both labels
-    // line up to "just now"'s estimated width - see textWidth.js.
-    const prefixWidth = Math.max(estimateWidth('just now'), estimateWidth('never'));
+    // Whichever of "<1m"/"N/A" is shorter is padded up to the wider
+    // one's estimated width - see textWidth.js. (They happen to be
+    // close enough in width that little or no padding is actually
+    // needed here - the general test for that mechanism itself lives
+    // in text-width.test.js.)
+    const prefixWidth = Math.max(estimateWidth('<1m'), estimateWidth('N/A'));
     const captions = subMenuNamed('Queries').items.map((item) => item.caption);
-    expect(captions).toEqual([
-      `${padToWidth('just now', prefixWidth)}  Fresh`,
-      `${padToWidth('never', prefixWidth)}  Stale`,
-    ]);
-    expect(captions[1].length).toBeGreaterThan('never  Stale'.length);
+    expect(captions).toEqual([`${padToWidth('<1m', prefixWidth)}  Fresh`, `${padToWidth('N/A', prefixWidth)}  Stale`]);
   });
 
   it('shows "Refresh all" only when both connections and queries exist', () => {
