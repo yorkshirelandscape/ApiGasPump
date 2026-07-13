@@ -15,11 +15,12 @@ const MAX_MENU_ITEMS = 5;
  * your own bound script that calls this - see this library's README
  * for the full setup instructions.
  *
- * Lists each configured Connection (clicking one toggles its auth -
- * see toggleConnectionAt) and each configured Query (clicking one runs
- * it - see refreshQueryAt) as their own submenus, each only shown if
- * at least one exists, by name alone - no status icon or freshness
- * label in the submenu itself. A menu can only be rebuilt when
+ * Lists each configured Query (clicking one runs it - see
+ * refreshQueryAt) and each configured Connection (clicking one toggles
+ * its auth - see toggleConnectionAt) as their own submenus, Queries
+ * first (matches the Configuration sidebar's own tab order), each only
+ * shown if at least one exists, by name alone - no status icon or
+ * freshness label in the submenu itself. A menu can only be rebuilt when
  * onOpen() actually runs - i.e. when the spreadsheet itself is opened
  * or reloaded, not implicitly whenever the user clicks the menu bar -
  * so baking status into these captions would mean showing potentially
@@ -37,11 +38,11 @@ function onOpen(stores) {
   const connections = listConnections(stores);
   const queries = listQueries(stores);
 
-  if (connections.length > 0) {
-    menu.addSubMenu(buildConnectionsMenu(ui, connections));
-  }
   if (queries.length > 0) {
     menu.addSubMenu(buildQueriesMenu(ui, queries));
+  }
+  if (connections.length > 0) {
+    menu.addSubMenu(buildConnectionsMenu(ui, connections));
   }
   if (connections.length > 0 || queries.length > 0) {
     menu.addItem('Show status...', 'showStatusDialog');
@@ -156,11 +157,9 @@ function buildStatusHtml(connections, queries) {
     'td:last-child{text-align:right}' +
     '.empty{color:#666;font-style:italic}' +
     '</style>';
-  return `${style}<h3>Connections</h3>${statusTable(
-    connections,
-    'No connections configured.',
-    connectionStatusIcon
-  )}<h3>Queries</h3>${statusTable(queries, 'No queries configured.', (query) => formatLastRun(query.lastRunAt))}`;
+  return `${style}<h3>Queries</h3>${statusTable(queries, 'No queries configured.', (query) =>
+    formatLastRun(query.lastRunAt)
+  )}<h3>Connections</h3>${statusTable(connections, 'No connections configured.', connectionStatusIcon)}`;
 }
 
 function statusTable(items, emptyMessage, statusFor) {

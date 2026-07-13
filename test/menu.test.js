@@ -45,6 +45,18 @@ describe('menu', () => {
     expect(topLevelMenu().items.map((item) => item.caption)).toEqual(['Configure...']);
   });
 
+  it('lists the Queries submenu before Connections', () => {
+    saveConnection({ id: 'conn-1', name: 'Conn', authType: 'none' }, stores);
+    saveQuery({ id: 'q-1', name: 'Q', connectionId: 'conn-1', destination: 'D1' }, stores);
+
+    onOpen(stores);
+
+    const submenuNames = topLevelMenu()
+      .items.filter((item) => item.type === 'submenu')
+      .map((item) => item.subMenu.name);
+    expect(submenuNames).toEqual(['Queries', 'Connections']);
+  });
+
   it('lists each connection by name only (no status icon - see "Show status..."), and skips "Refresh all" with no queries', () => {
     saveConnection({ id: 'conn-oauth', name: 'Warhorn', authType: 'oauth2', oauth2: { clientId: 'x' } }, stores);
     saveConnection({ id: 'conn-header', name: 'SMW', authType: 'header', headerName: 'X-Api-Key' }, stores);
@@ -140,6 +152,7 @@ describe('menu', () => {
     expect(html).toContain('<1m');
     expect(html).toContain('Stale');
     expect(html).toContain('N/A');
+    expect(html.indexOf('<h3>Queries</h3>')).toBeLessThan(html.indexOf('<h3>Connections</h3>'));
   });
 
   it('showStatusDialog shows 🔴 for an OAuth2 connection with no stored token', () => {
