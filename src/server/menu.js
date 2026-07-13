@@ -1,5 +1,6 @@
 import { listConnections, toggleConnectionAuth } from './connections.js';
 import { listQueries, runAllQueries, runQuery } from './queries.js';
+import { estimateWidth, padToWidth } from './textWidth.js';
 
 // How many connections/queries the menu lists individually before
 // falling back to a "More..." item that opens the full Configuration
@@ -15,12 +16,19 @@ const MAX_MENU_ITEMS = 5;
  * your own bound script that calls this - see this library's README
  * for the full setup instructions.
  *
- * Lists each configured Connection (status as an emoji - 🟢/🔴 for
- * OAuth2 depending on isAuthorizedLocally(), 🔑 for header-auth
+ * Lists each configured Connection (status as a leading emoji - 🟢/🔴
+ * for OAuth2 depending on isAuthorizedLocally(), 🔑 for header-auth
  * regardless of whether a secret is actually valid, ⚪ for no-auth,
  * neither of the latter two ever changing on click) and each
- * configured Query (a "last refreshed" label - see formatLastRun) as
- * their own submenus, each only shown if at least one exists.
+ * configured Query (a leading "last refreshed" label - see
+ * formatLastRun) as their own submenus, each only shown if at least
+ * one exists. The icon/label goes before the name, not after -
+ * Sheets menu items are plain unstyled text, so there's no way to
+ * truly right-align a trailing label against the item's right edge;
+ * putting it first at least keeps it in a consistent position. Each
+ * submenu pads its icons/labels to a common estimated width (see
+ * textWidth.js) so names still start at roughly the same spot even
+ * though "never"/"just now"/"3d" etc. aren't the same length.
  * "Refresh all" only shows if both exist (nothing to refresh
  * otherwise). A menu can only be rebuilt when onOpen() actually runs -
  * i.e. when the spreadsheet itself is opened/reloaded, not implicitly
@@ -51,8 +59,12 @@ function onOpen(stores) {
 
 function buildConnectionsMenu(ui, connections) {
   const sub = ui.createMenu('Connections');
-  connections.slice(0, MAX_MENU_ITEMS).forEach((connection, index) => {
-    sub.addItem(`${connection.name}  ${connectionStatusIcon(connection)}`, `toggleConnection${index + 1}`);
+  const shown = connections.slice(0, MAX_MENU_ITEMS);
+  const icons = shown.map(connectionStatusIcon);
+  const prefixWidth = Math.max(...icons.map(estimateWidth));
+  shown.forEach((connection, index) => {
+    const icon = padToWidth(icons[index], prefixWidth);
+    sub.addItem(`${icon}  ${connection.name}`, `toggleConnection${index + 1}`);
   });
   if (connections.length > MAX_MENU_ITEMS) {
     sub.addItem('More...', 'showConfigurationSidebar');
@@ -72,8 +84,12 @@ function connectionStatusIcon(connection) {
 
 function buildQueriesMenu(ui, queries) {
   const sub = ui.createMenu('Queries');
-  queries.slice(0, MAX_MENU_ITEMS).forEach((query, index) => {
-    sub.addItem(`${query.name}  ${formatLastRun(query.lastRunAt)}`, `refreshQuery${index + 1}`);
+  const shown = queries.slice(0, MAX_MENU_ITEMS);
+  const labels = shown.map((query) => formatLastRun(query.lastRunAt));
+  const prefixWidth = Math.max(...labels.map(estimateWidth));
+  shown.forEach((query, index) => {
+    const label = padToWidth(labels[index], prefixWidth);
+    sub.addItem(`${label}  ${query.name}`, `refreshQuery${index + 1}`);
   });
   if (queries.length > MAX_MENU_ITEMS) {
     sub.addItem('More...', 'showConfigurationSidebar');

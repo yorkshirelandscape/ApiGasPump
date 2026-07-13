@@ -7,6 +7,7 @@ import {
   toggleConnection1,
 } from '../src/server/menu.js';
 import { listQueries, saveQuery, setQueryOrigin } from '../src/server/queries.js';
+import { estimateWidth, padToWidth } from '../src/server/textWidth.js';
 import { installGasStubs, makeStores } from './gas-stubs.js';
 
 describe('menu', () => {
@@ -52,9 +53,11 @@ describe('menu', () => {
     onOpen(stores);
 
     // Default stub OAuth2 state (hasAccess: true, a token that expires
-    // an hour out) - 🟢. See the next test for the 🔴 case.
+    // an hour out) - 🟢. See the next test for the 🔴 case. Icon comes
+    // first (see menu.js's doc comment on why); all three icons have
+    // the same estimated width, so no padding is added between them.
     const captions = subMenuNamed('Connections').items.map((item) => item.caption);
-    expect(captions).toEqual(['Warhorn  🟢', 'SMW  🔑', 'Public API  ⚪']);
+    expect(captions).toEqual(['🟢  Warhorn', '🔑  SMW', '⚪  Public API']);
     expect(topLevelMenu().items.map((item) => item.caption)).not.toContain('Refresh all');
   });
 
@@ -65,18 +68,25 @@ describe('menu', () => {
 
     onOpen(stores);
 
-    expect(subMenuNamed('Connections').items.map((item) => item.caption)).toEqual(['Warhorn  🔴']);
+    expect(subMenuNamed('Connections').items.map((item) => item.caption)).toEqual(['🔴  Warhorn']);
   });
 
-  it('lists each query with a "last refreshed" label, "never" when it has none', () => {
+  it('lists each query with a leading "last refreshed" label, "never" when it has none, padded to a common width', () => {
     saveConnection({ id: 'conn-1', name: 'Conn', authType: 'none' }, stores);
     saveQuery({ id: 'q-1', name: 'Fresh', connectionId: 'conn-1', destination: 'D1', lastRunAt: Date.now() }, stores);
     saveQuery({ id: 'q-2', name: 'Stale', connectionId: 'conn-1', destination: 'D2' }, stores);
 
     onOpen(stores);
 
+    // "never" (shorter) picks up Unicode space padding so both labels
+    // line up to "just now"'s estimated width - see textWidth.js.
+    const prefixWidth = Math.max(estimateWidth('just now'), estimateWidth('never'));
     const captions = subMenuNamed('Queries').items.map((item) => item.caption);
-    expect(captions).toEqual(['Fresh  just now', 'Stale  never']);
+    expect(captions).toEqual([
+      `${padToWidth('just now', prefixWidth)}  Fresh`,
+      `${padToWidth('never', prefixWidth)}  Stale`,
+    ]);
+    expect(captions[1].length).toBeGreaterThan('never  Stale'.length);
   });
 
   it('shows "Refresh all" only when both connections and queries exist', () => {

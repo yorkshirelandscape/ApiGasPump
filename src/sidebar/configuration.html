@@ -100,8 +100,15 @@
         color: #666;
         font-size: 12px;
       }
-      .status {
-        font-size: 12px;
+      .connection .row,
+      .query .row {
+        display: flex;
+        align-items: center;
+        margin-top: 4px;
+      }
+      .status-icon {
+        margin-left: auto;
+        font-size: 14px;
       }
       .checkbox-label {
         display: flex;
@@ -362,6 +369,31 @@
           .listConnections();
       }
 
+      // Mirrors connectionStatusIcon() in src/server/menu.js - server and
+      // sidebar code can't share a module, so keep these two in sync by hand.
+      function connectionStatusIcon(connection) {
+        if (connection.authType === 'oauth2') {
+          return connection.status && connection.status.authorized ? '🟢' : '🔴';
+        }
+        if (connection.authType === 'header') {
+          return '🔑';
+        }
+        return '⚪';
+      }
+
+      function connectionStatusTitle(connection) {
+        if (connection.status && connection.status.error) {
+          return 'Status unavailable';
+        }
+        if (connection.authType === 'oauth2') {
+          return connection.status && connection.status.authorized ? 'Authorized' : 'Not authorized yet';
+        }
+        if (connection.authType === 'header') {
+          return connection.status && connection.status.hasSecret ? 'Secret set' : 'No secret set';
+        }
+        return 'No auth required';
+      }
+
       function renderConnectionsList(list) {
         connections = list;
         var container = byId('conn-list');
@@ -378,19 +410,11 @@
 
           var authLabel = { none: 'No auth', header: 'Static header', oauth2: 'OAuth2' }[connection.authType];
           var authorized = connection.status && connection.status.authorized;
-          var statusText = '';
-          if (connection.status && connection.status.error) {
-            statusText = 'Status unavailable';
-          } else if (connection.authType === 'header') {
-            statusText = connection.status && connection.status.hasSecret ? 'Secret set' : 'No secret set';
-          } else if (connection.authType === 'oauth2') {
-            statusText = authorized ? 'Authorized' : 'Not authorized yet';
-          }
 
           div.innerHTML =
             '<div class="label"></div>' +
             '<div class="meta"></div>' +
-            (statusText ? '<div class="status"></div>' : '') +
+            '<div class="row">' +
             '<button data-action="edit">Edit</button>' +
             '<button data-action="delete">Delete</button>' +
             (connection.authType === 'oauth2'
@@ -398,7 +422,9 @@
               : '') +
             (connection.authType === 'header'
               ? '<button data-action="share">Share secret</button><button data-action="import">Import secret</button>'
-              : '');
+              : '') +
+            '<span class="status-icon"></span>' +
+            '</div>';
 
           var storeLabel = { script: 'Shared within file', user: 'Private to you' }[connection.propertyStore];
           var metaText = authLabel;
@@ -408,9 +434,9 @@
 
           div.querySelector('.label').textContent = connection.name || '(unnamed connection)';
           div.querySelector('.meta').textContent = metaText;
-          if (statusText) {
-            div.querySelector('.status').textContent = statusText;
-          }
+          var statusIcon = div.querySelector('.status-icon');
+          statusIcon.textContent = connectionStatusIcon(connection);
+          statusIcon.title = connectionStatusTitle(connection);
 
           div.querySelector('[data-action="edit"]').addEventListener('click', function () {
             startEditConnection(connection);
@@ -684,6 +710,28 @@
           .listQueries();
       }
 
+      // Mirrors formatLastRun() in src/server/menu.js - server and sidebar
+      // code can't share a module, so keep these two in sync by hand.
+      function formatLastRun(lastRunAt) {
+        if (!lastRunAt) {
+          return 'never';
+        }
+        var elapsedSeconds = Math.max(0, Math.floor((Date.now() - lastRunAt) / 1000));
+        if (elapsedSeconds < 60) {
+          return 'just now';
+        }
+        var minutes = Math.floor(elapsedSeconds / 60);
+        if (minutes < 60) {
+          return minutes + 'm';
+        }
+        var hours = Math.floor(minutes / 60);
+        if (hours < 24) {
+          return hours + 'h';
+        }
+        var days = Math.floor(hours / 24);
+        return days + 'd';
+      }
+
       function renderQueriesList(list) {
         var container = byId('query-list');
         container.innerHTML = '';
@@ -700,13 +748,20 @@
           div.innerHTML =
             '<div class="label"></div>' +
             '<div class="meta"></div>' +
+            '<div class="row">' +
             '<button data-action="run">Run</button>' +
             '<button data-action="edit">Edit</button>' +
-            '<button data-action="delete">Delete</button>';
+            '<button data-action="delete">Delete</button>' +
+            '<span class="status-icon"></span>' +
+            '</div>';
 
           div.querySelector('.label').textContent = query.name || '(unnamed query)';
           div.querySelector('.meta').textContent =
             connectionName(query.connectionId) + ' · ' + query.method + ' ' + query.endpoint;
+          var lastRun = formatLastRun(query.lastRunAt);
+          var lastRunIcon = div.querySelector('.status-icon');
+          lastRunIcon.textContent = lastRun;
+          lastRunIcon.title = query.lastRunAt ? 'Last refreshed ' + lastRun + ' ago' : 'Never refreshed';
 
           div.querySelector('[data-action="run"]').addEventListener('click', function () {
             runClicked(query);
