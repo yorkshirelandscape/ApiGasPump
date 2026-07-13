@@ -33,7 +33,10 @@ const MAX_MENU_ITEMS = 5;
  * otherwise). A menu can only be rebuilt when onOpen() actually runs -
  * i.e. when the spreadsheet itself is opened/reloaded, not implicitly
  * whenever the user clicks the menu bar - so these labels reflect
- * reality as of the last reload, not live.
+ * reality as of the last reload, not live. "Show status..." is the
+ * escape hatch for that: it opens a modal dialog computed fresh at
+ * click time (a real function call, not a cached caption), rather
+ * than rebuilding the menu itself in place - see showStatusDialog.
  * @param {{user: GoogleAppsScript.Properties.Properties, script: GoogleAppsScript.Properties.Properties}} stores
  */
 function onOpen(stores) {
@@ -48,6 +51,9 @@ function onOpen(stores) {
   }
   if (queries.length > 0) {
     menu.addSubMenu(buildQueriesMenu(ui, queries));
+  }
+  if (connections.length > 0 || queries.length > 0) {
+    menu.addItem('Show status...', 'showStatusDialog');
   }
   if (connections.length > 0 && queries.length > 0) {
     menu.addItem('Refresh all', 'refreshApiData');
@@ -124,6 +130,57 @@ function formatLastRun(lastRunAt) {
   }
   const days = Math.floor(hours / 24);
   return `${days}d`;
+}
+
+/**
+ * Opens a modal dialog listing every configured Connection's status
+ * and every configured Query's "last refreshed" label, computed fresh
+ * at click time - unlike the menu's own icons/labels (see onOpen's doc
+ * comment), this is a real function call triggered by opening the
+ * dialog, so it's never stale. Connection status still uses
+ * isAuthorizedLocally() rather than a real hasAccess() network check,
+ * same as the menu/sidebar list views - showing several connections at
+ * once shouldn't cost a network round trip per connection.
+ * @param {{user: GoogleAppsScript.Properties.Properties, script: GoogleAppsScript.Properties.Properties}} stores
+ */
+function showStatusDialog(stores) {
+  const html = buildStatusHtml(listConnections(stores), listQueries(stores));
+  const output = HtmlService.createHtmlOutput(html).setWidth(340).setHeight(400);
+  SpreadsheetApp.getUi().showModalDialog(output, 'ApiGasPump Status');
+}
+
+function buildStatusHtml(connections, queries) {
+  const style =
+    '<style>' +
+    'body{font-family:Arial,sans-serif;font-size:13px;margin:4px 8px}' +
+    'h3{margin:12px 0 4px}' +
+    'table{border-collapse:collapse;width:100%}' +
+    'td,th{padding:3px 6px;text-align:left}' +
+    'th{border-bottom:1px solid #ccc;font-size:12px;color:#666}' +
+    '.empty{color:#666;font-style:italic}' +
+    '</style>';
+  return `${style}<h3>Connections</h3>${statusTable(
+    connections,
+    'No connections configured.',
+    connectionStatusIcon
+  )}<h3>Queries</h3>${statusTable(queries, 'No queries configured.', (query) => formatLastRun(query.lastRunAt))}`;
+}
+
+function statusTable(items, emptyMessage, statusFor) {
+  if (items.length === 0) {
+    return `<p class="empty">${escapeHtml(emptyMessage)}</p>`;
+  }
+  const rows = items.map((item) => `<tr><td>${escapeHtml(item.name)}</td><td>${statusFor(item)}</td></tr>`).join('');
+  return `<table>${rows}</table>`;
+}
+
+function escapeHtml(text) {
+  return String(text)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
 /**
@@ -228,6 +285,7 @@ export {
   refreshQuery4,
   refreshQuery5,
   showConfigurationSidebar,
+  showStatusDialog,
   toggleConnection1,
   toggleConnection2,
   toggleConnection3,

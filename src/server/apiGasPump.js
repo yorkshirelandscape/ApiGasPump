@@ -19,6 +19,7 @@ import {
   refreshQuery4,
   refreshQuery5,
   showConfigurationSidebar,
+  showStatusDialog,
   toggleConnection1,
   toggleConnection2,
   toggleConnection3,
@@ -74,6 +75,7 @@ function createApiGasPump(scriptProperties, userProperties, scriptId) {
     // Misc
     onOpen: () => onOpen(stores),
     showConfigurationSidebar,
+    showStatusDialog: () => showStatusDialog(stores),
     refreshApiData: () => refreshApiData(stores, scriptId),
     authCallback: (request) => authCallback(request, stores),
 

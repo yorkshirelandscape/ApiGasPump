@@ -4,6 +4,7 @@ import {
   refreshApiData,
   refreshQuery1,
   showConfigurationSidebar,
+  showStatusDialog,
   toggleConnection1,
 } from '../src/server/menu.js';
 import { listQueries, saveQuery, setQueryOrigin } from '../src/server/queries.js';
@@ -97,6 +98,7 @@ describe('menu', () => {
     expect(topLevelMenu().items.map((item) => item.caption)).toEqual([
       undefined,
       undefined,
+      'Show status...',
       'Refresh all',
       'Configure...',
     ]);
@@ -126,6 +128,59 @@ describe('menu', () => {
 
     expect(stubs.HtmlService.createHtmlOutputFromFile).toHaveBeenCalledWith('configuration');
     expect(stubs.SpreadsheetApp.getUi().showSidebar).toHaveBeenCalled();
+  });
+
+  it('hides "Show status..." when nothing is configured', () => {
+    onOpen(stores);
+
+    expect(topLevelMenu().items.map((item) => item.caption)).not.toContain('Show status...');
+  });
+
+  it('shows "Show status..." once a connection or query exists', () => {
+    saveConnection({ id: 'conn-1', name: 'Conn', authType: 'none' }, stores);
+
+    onOpen(stores);
+
+    expect(topLevelMenu().items.map((item) => item.caption)).toContain('Show status...');
+  });
+
+  it("showStatusDialog shows a live-computed modal, not the menu's own (possibly stale) captions", () => {
+    saveConnection({ id: 'conn-1', name: 'Warhorn', authType: 'oauth2', oauth2: { clientId: 'x' } }, stores);
+    saveQuery({ id: 'q-1', name: 'Fresh', connectionId: 'conn-1', destination: 'D1', lastRunAt: Date.now() }, stores);
+    saveQuery({ id: 'q-2', name: 'Stale', connectionId: 'conn-1', destination: 'D2' }, stores);
+
+    showStatusDialog(stores);
+
+    expect(stubs.SpreadsheetApp.getUi().showModalDialog).toHaveBeenCalledTimes(1);
+    const [output, title] = stubs.SpreadsheetApp.getUi().showModalDialog.mock.calls[0];
+    expect(title).toBe('ApiGasPump Status');
+    const html = output.getContent();
+    expect(html).toContain('Warhorn');
+    expect(html).toContain('🟢');
+    expect(html).toContain('Fresh');
+    expect(html).toContain('<1m');
+    expect(html).toContain('Stale');
+    expect(html).toContain('N/A');
+  });
+
+  it('showStatusDialog HTML-escapes connection/query names to avoid injecting markup', () => {
+    saveConnection({ id: 'conn-1', name: '<b>evil</b>', authType: 'none' }, stores);
+
+    showStatusDialog(stores);
+
+    const [output] = stubs.SpreadsheetApp.getUi().showModalDialog.mock.calls[0];
+    const html = output.getContent();
+    expect(html).not.toContain('<b>evil</b>');
+    expect(html).toContain('&lt;b&gt;evil&lt;/b&gt;');
+  });
+
+  it('showStatusDialog shows a friendly empty message for whichever of connections/queries has none', () => {
+    saveConnection({ id: 'conn-1', name: 'Conn', authType: 'none' }, stores);
+
+    showStatusDialog(stores);
+
+    const [output] = stubs.SpreadsheetApp.getUi().showModalDialog.mock.calls[0];
+    expect(output.getContent()).toContain('No queries configured.');
   });
 
   it('refreshApiData delegates to runAllQueries with the given stores/scriptId', () => {

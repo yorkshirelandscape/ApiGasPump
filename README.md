@@ -33,6 +33,7 @@ const pump = ApiGasPump.createApiGasPump(
 function onOpen() { pump.onOpen(); }
 function authCallback(request) { return pump.authCallback(request); }
 function showConfigurationSidebar() { pump.showConfigurationSidebar(); }
+function showStatusDialog() { pump.showStatusDialog(); }
 function listConnections() { return pump.listConnections(); }
 function saveConnection(config) { return pump.saveConnection(config); }
 function deleteConnection(id) { return pump.deleteConnection(id); }
@@ -90,6 +91,7 @@ The **ApiGasPump** menu also lists your Connections and Queries directly, up to 
 - **Queries** submenu - each query shown with a leading label for how long ago it last ran successfully ("<1m", "5m", "3h", "2d", or "N/A"). Clicking a query runs it, same as the sidebar's "Run" button.
 - Menu item captions are plain, unstyled text - Sheets gives no way to actually right-align a trailing label against the item's edge, so the icon/label goes in front of the name instead, padded with Unicode space characters (see `textWidth.js`) to a roughly-common width so names still start in about the same place even when the labels themselves aren't the same length.
 - The Configuration sidebar's Connections and Queries tabs show these same icons/labels (in the bottom-right corner of each entry) instead of separate status text, so both surfaces stay visually consistent.
+- **Show status...** - only shown once at least one Connection or Query exists. Opens a small read-only modal listing every Connection's status and every Query's "last refreshed" label, computed fresh at the moment you click it - unlike the submenus above (and unlike the menu as a whole), this isn't limited to "as of the last reload," since it's a real function call rather than a pre-built caption.
 - **Refresh all** - only shown once at least one Connection and one Query exist.
 - **Configure...** - always shown; opens the full sidebar.
 
