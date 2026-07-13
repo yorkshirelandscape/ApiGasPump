@@ -92,7 +92,8 @@
       }
       .oauth2-fields,
       .header-fields,
-      .store-field {
+      .store-field,
+      .graphql-fields {
         display: none;
       }
       .hint {
@@ -239,6 +240,13 @@
             Connection
             <select id="query-connectionId"></select>
           </label>
+          <label>
+            API style
+            <select id="query-apiStyle">
+              <option value="rest">Simple / REST</option>
+              <option value="graphql">GraphQL</option>
+            </select>
+          </label>
           <label
             >Endpoint URL<input id="query-endpoint" type="text" placeholder="https://api.example.com/graphql"
           /></label>
@@ -255,12 +263,6 @@
           <label
             >Payload <span class="hint">(request body, optional)</span><textarea id="query-payload"></textarea>
           </label>
-          <label
-            >Response root path
-            <span class="hint"
-              >(optional - navigate into the response before flattening, e.g. GraphQL's data/mySessions/edges)</span
-            ><input id="query-responseRootPath" type="text" placeholder="data/mySessions/edges"
-          /></label>
           <label class="checkbox-label"
             ><input type="checkbox" id="query-expandArraysAsColumns" />Expand nested arrays as columns</label
           >
@@ -268,20 +270,27 @@
             (one row per record; a record's own array fields - e.g. players - become numbered columns instead of extra
             rows)
           </div>
-          <label
-            >Pagination: page info path
-            <span class="hint"
-              >(optional - path to a Relay-style pageInfo object with hasNextPage/endCursor, sibling to the response
-              root path above, e.g. data/mySessions/pageInfo)</span
-            ><input id="query-paginationPageInfoPath" type="text" placeholder="data/mySessions/pageInfo"
-          /></label>
-          <label
-            >Pagination: cursor variable name
-            <span class="hint"
-              >(required if page info path is set - the key in the payload's "variables" object that receives each
-              page's cursor)</span
-            ><input id="query-paginationCursorVariable" type="text" placeholder="after"
-          /></label>
+          <div class="graphql-fields" id="query-graphqlFields">
+            <label
+              >Response root path
+              <span class="hint">(navigate into the response before flattening, e.g. data/mySessions/edges)</span
+              ><input id="query-responseRootPath" type="text" placeholder="data/mySessions/edges"
+            /></label>
+            <label
+              >Pagination: page info path
+              <span class="hint"
+                >(optional - path to a Relay-style pageInfo object with hasNextPage/endCursor, sibling to the
+                response root path above, e.g. data/mySessions/pageInfo)</span
+              ><input id="query-paginationPageInfoPath" type="text" placeholder="data/mySessions/pageInfo"
+            /></label>
+            <label
+              >Pagination: cursor variable name
+              <span class="hint"
+                >(required if page info path is set - the key in the payload's "variables" object that receives each
+                page's cursor)</span
+              ><input id="query-paginationCursorVariable" type="text" placeholder="after"
+            /></label>
+          </div>
           <label
             >ImportJSON query <span class="hint">(comma-separated paths, "/" for everything)</span
             ><input id="query-importJsonQuery" type="text" placeholder="/"
@@ -777,8 +786,28 @@
         });
       }
 
+      // GraphQL-specific fields (response root path, pagination) are
+      // hidden for "Simple / REST" - they're rare/confusing for a plain
+      // REST call, and this project has no non-GraphQL pagination
+      // support to speak of. Purely a UI grouping - nothing about the
+      // saved query config depends on this choice, so switching styles
+      // never clears a field's value, only its visibility.
+      function showApiStyleFields() {
+        var apiStyle = byId('query-apiStyle').value;
+        byId('query-graphqlFields').style.display = apiStyle === 'graphql' ? 'block' : 'none';
+      }
+
+      // Only called on genuine user interaction with the apiStyle select
+      // (not when startEditQuery sets .value programmatically), so it
+      // won't clobber a saved query's actual field values.
+      function onApiStyleChanged() {
+        showApiStyleFields();
+      }
+
       function resetQueryForm() {
         byId('query-name').value = '';
+        byId('query-apiStyle').value = 'rest';
+        showApiStyleFields();
         byId('query-endpoint').value = '';
         byId('query-method').value = 'GET';
         byId('query-payload').value = '';
@@ -817,6 +846,10 @@
         resetQueryForm();
         byId('query-formLegend').textContent = 'Edit query';
         byId('query-name').value = query.name || '';
+        // Infer from whatever's actually stored, since apiStyle itself
+        // isn't a persisted field - just a form-display convenience.
+        byId('query-apiStyle').value = query.responseRootPath || query.paginationPageInfoPath ? 'graphql' : 'rest';
+        showApiStyleFields();
         byId('query-connectionId').value = query.connectionId;
         byId('query-endpoint').value = query.endpoint || '';
         byId('query-method').value = query.method || 'GET';
@@ -1012,6 +1045,7 @@
       byId('query-runAllButton').addEventListener('click', runAllClicked);
       byId('query-saveButton').addEventListener('click', saveQueryClicked);
       byId('query-cancelButton').addEventListener('click', cancelQueryForm);
+      byId('query-apiStyle').addEventListener('change', onApiStyleChanged);
 
       // "Authorize" opens the OAuth consent flow in a separate tab, and
       // other state can change while this sidebar isn't the focused tab
