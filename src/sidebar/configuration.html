@@ -70,6 +70,12 @@
       }
       fieldset {
         margin-top: 12px;
+        /* A <fieldset>'s default UA min-width is its content's intrinsic
+           min-content width, not 0 - overrides flex-shrink on anything
+           inside it (like the header/variable rows below) and can force
+           the whole form wider than the sidebar regardless. min-width: 0
+           lets it actually shrink to fit. */
+        min-width: 0;
       }
       label {
         display: block;
