@@ -309,4 +309,91 @@ describe('buildJob', () => {
       ]);
     });
   });
+
+  describe('responseFormat: smw-ask', () => {
+    it('builds a job whose client is an ImportCsvClient bound to the constructed Special:Ask endpoint', () => {
+      const query = {
+        id: 'query-smw-1',
+        connectionId: 'conn-1',
+        smwEndpoint: 'https://example.org/w/index.php',
+        smwConditions: [{ property: 'Book type', value: 'Adventure Path issue' }],
+        smwPrintouts: ['Name'],
+        smwParameters: [{ key: 'limit', value: '500' }],
+        responseFormat: 'smw-ask',
+        // JSON/CSV-only fields present on the query config but should
+        // be completely ignored for an smw-ask job, not error.
+        endpoint: 'https://should-not-be-used.example.com',
+        method: 'POST',
+        payload: 'should not be sent',
+        destination: 'MyDest',
+      };
+      const connection = { id: 'conn-1', authType: 'none' };
+
+      const job = buildJob(query, connection, stores);
+
+      expect(job.id).toBe('query-smw-1');
+      expect(job.destination).toBe('MyDest');
+      expect(job.client).toBeInstanceOf(ImportCsvClient);
+      expect(job.client.baseEndpoint).toBe(
+        'https://example.org/w/index.php?title=Special:Ask&q=%5B%5BBook+type%3A%3AAdventure+Path+issue%5D%5D&p=format%3Dcsv%2Fheaders%3Dshow&po=%3FName%0A&limit=500'
+      );
+    });
+
+    it("always uses GET with no body, ignoring the query's own method/payload fields", () => {
+      const query = {
+        id: 'query-smw-2',
+        connectionId: 'conn-1',
+        smwEndpoint: 'https://example.org/w/index.php',
+        method: 'POST',
+        payload: 'ignored',
+        responseFormat: 'smw-ask',
+        destination: 'Dest',
+      };
+      const connection = { id: 'conn-1', authType: 'none' };
+
+      const job = buildJob(query, connection, stores);
+      const built = job.queryDef.buildRequest();
+
+      expect(job.queryDef.method).toBe('GET');
+      expect(built.body).toBeNull();
+    });
+
+    it('defaults conditions/printouts/parameters to empty when absent, still building a valid endpoint', () => {
+      const query = {
+        id: 'query-smw-3',
+        connectionId: 'conn-1',
+        smwEndpoint: 'https://example.org/w/index.php',
+        responseFormat: 'smw-ask',
+        destination: 'Dest',
+      };
+      const connection = { id: 'conn-1', authType: 'none' };
+
+      const job = buildJob(query, connection, stores);
+
+      expect(job.client.baseEndpoint).toBe(
+        'https://example.org/w/index.php?title=Special:Ask&q=&p=format%3Dcsv%2Fheaders%3Dshow&po='
+      );
+    });
+
+    it("the smw-ask job's transform unwraps ImportCsvClient's single-page result", () => {
+      const stubs = installGasStubs({ urlFetchResponses: [{ text: 'a,b\n1,2\n' }] });
+      const csvStores = makeStores(stubs);
+      const query = {
+        id: 'query-smw-4',
+        connectionId: 'conn-1',
+        smwEndpoint: 'https://example.org/w/index.php',
+        responseFormat: 'smw-ask',
+        destination: 'Dest',
+      };
+      const connection = { id: 'conn-1', authType: 'none' };
+
+      const job = buildJob(query, connection, csvStores);
+      const pages = job.client.run(job.queryDef, {});
+
+      expect(job.transform(pages)).toEqual([
+        ['a', 'b'],
+        ['1', '2'],
+      ]);
+    });
+  });
 });

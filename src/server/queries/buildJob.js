@@ -1,6 +1,7 @@
 import { ImportCsvClient } from '../api/ImportCsvClient.js';
 import { ImportJsonClient } from '../api/ImportJsonClient.js';
 import { buildAuth } from '../connections/buildAuth.js';
+import { buildSpecialAskUrl } from './buildAskUrl.js';
 
 // A variable's value is stored exactly as typed (a raw string), so
 // editing a query always shows back exactly what was typed - this
@@ -37,6 +38,26 @@ function buildBody(query) {
   return JSON.stringify({ query: query.payload, variables });
 }
 
+// Shared by both CSV-flavored branches below ('csv' and 'smw-ask') -
+// they differ only in how the endpoint/method/body get decided, not in
+// the job shape itself. ImportCsvClient.run() returns its single
+// combined table wrapped in a single-element array, same convention as
+// ImportJsonClient, so this transform works unchanged for either.
+function buildCsvJob(query, endpoint, method, body, auth) {
+  return {
+    id: query.id,
+    name: query.name,
+    client: new ImportCsvClient({ id: query.id, baseEndpoint: endpoint, auth }),
+    queryDef: {
+      id: query.id,
+      method,
+      buildRequest: () => ({ body }),
+    },
+    transform: (pages) => pages[0],
+    destination: query.destination,
+  };
+}
+
 /**
  * Turns a persisted query config plus its resolved connection into a
  * live job object ApiService.runJob/runJobs already knows how to run.
@@ -44,10 +65,15 @@ function buildBody(query) {
  * with format=csv) picks ImportCsvClient with a minimal queryDef -
  * none of the ImportJSON-specific fields apply, since CSV responses
  * are already flat/tabular with no envelope to navigate or flatten.
+ * query.responseFormat === 'smw-ask' also uses ImportCsvClient, but
+ * computes its endpoint fresh on every call from structured
+ * conditions/printouts/parameters via buildSpecialAskUrl (see that
+ * file's own doc comment) rather than reading query.endpoint directly
+ * - always a GET with no body, so Method/Payload never apply here.
  * Every other query - responseFormat undefined/'json', true of every
  * query saved before this option existed - keeps today's ImportJsonClient
  * path unchanged.
- * @param {{id: string, connectionId: string, endpoint: string, method?: string, payload?: string, responseFormat?: string, variables?: Array<{name: string, value: string}>, importJsonQuery?: string, importJsonOptions?: string[], responseRootPath?: string, expandArraysAsColumns?: boolean, paginationPageInfoPath?: string, paginationCursorVariable?: string, destination: string}} query
+ * @param {{id: string, connectionId: string, endpoint: string, method?: string, payload?: string, responseFormat?: string, smwEndpoint?: string, smwConditions?: Array<{property: string, value: string}>, smwPrintouts?: string[], smwParameters?: Array<{key: string, value: string}>, variables?: Array<{name: string, value: string}>, importJsonQuery?: string, importJsonOptions?: string[], responseRootPath?: string, expandArraysAsColumns?: boolean, paginationPageInfoPath?: string, paginationCursorVariable?: string, destination: string}} query
  * @param {object} connection The connection config query.connectionId refers to.
  * @param {{user: GoogleAppsScript.Properties.Properties, script: GoogleAppsScript.Properties.Properties}} stores
  * @returns {{id: string, name: string, client: ImportJsonClient|ImportCsvClient, queryDef: object, transform: Function, destination: string}}
@@ -56,21 +82,16 @@ function buildJob(query, connection, stores) {
   const auth = buildAuth(connection, stores);
 
   if (query.responseFormat === 'csv') {
-    return {
-      id: query.id,
-      name: query.name,
-      client: new ImportCsvClient({ id: query.id, baseEndpoint: query.endpoint, auth }),
-      queryDef: {
-        id: query.id,
-        method: query.method || 'GET',
-        buildRequest: () => ({ body: query.payload || null }),
-      },
-      // ImportCsvClient.run() also returns its single combined table
-      // wrapped in a single-element array, same convention as
-      // ImportJsonClient - this transform works unchanged either way.
-      transform: (pages) => pages[0],
-      destination: query.destination,
-    };
+    return buildCsvJob(query, query.endpoint, query.method || 'GET', query.payload || null, auth);
+  }
+
+  if (query.responseFormat === 'smw-ask') {
+    const endpoint = buildSpecialAskUrl(query.smwEndpoint, {
+      conditions: query.smwConditions || [],
+      printouts: query.smwPrintouts || [],
+      parameters: query.smwParameters || [],
+    });
+    return buildCsvJob(query, endpoint, 'GET', null, auth);
   }
 
   const client = new ImportJsonClient({ id: query.id, baseEndpoint: query.endpoint, auth });

@@ -152,28 +152,33 @@
         font-size: 14px;
       }
       .header-row,
-      .variable-row {
+      .variable-row,
+      .smw-row {
         display: flex;
         align-items: center;
         gap: 4px;
         margin-top: 4px;
       }
       .header-row input,
-      .variable-row input {
+      .variable-row input,
+      .smw-row input {
         width: auto;
         min-width: 0;
         margin-top: 0;
       }
       .header-row-name,
-      .variable-row-name {
+      .variable-row-name,
+      .smw-row-key {
         flex: 0 1 35%;
       }
       .header-row-value,
-      .variable-row-value {
+      .variable-row-value,
+      .smw-row-value {
         flex: 1 1 auto;
       }
       .header-row button,
-      .variable-row button {
+      .variable-row button,
+      .smw-row button {
         flex: none;
       }
       .checkbox-label {
@@ -329,39 +334,82 @@
             <button
               type="button"
               class="hint-toggle"
-              title="CSV: for APIs that hand back CSV directly (e.g. Semantic MediaWiki's Special:Ask with format=csv) - the response is used as-is, one row per line, no flattening options apply."
+              title="CSV: for APIs that hand back CSV directly (e.g. Semantic MediaWiki's Special:Ask with format=csv) - the response is used as-is, one row per line, no flattening options apply. Semantic MediaWiki Ask: builds a Special:Ask URL for you from conditions/printouts/parameters instead of a hand-typed endpoint."
             >
               ?</button
             >
             <select id="query-responseFormat">
               <option value="json">JSON</option>
               <option value="csv">CSV</option>
+              <option value="smw-ask">Semantic MediaWiki Ask</option>
             </select>
           </label>
-          <label
-            >Endpoint URL <span class="required-marker">*</span
-            ><input id="query-endpoint" type="text" placeholder="https://api.example.com/graphql"
-          /></label>
-          <label>
-            Method
-            <select id="query-method">
-              <option value="GET">GET</option>
-              <option value="POST">POST</option>
-              <option value="PUT">PUT</option>
-              <option value="PATCH">PATCH</option>
-              <option value="DELETE">DELETE</option>
-            </select>
-          </label>
-          <label
-            >Payload
-            <button
-              type="button"
-              class="hint-toggle"
-              title="If you add Variables below, this becomes just the GraphQL query text, and the full request body is built for you."
-            >
-              ?</button
-            ><textarea id="query-payload"></textarea>
-          </label>
+          <div id="query-endpointFields">
+            <label
+              >Endpoint URL <span class="required-marker">*</span
+              ><input id="query-endpoint" type="text" placeholder="https://api.example.com/graphql"
+            /></label>
+            <label>
+              Method
+              <select id="query-method">
+                <option value="GET">GET</option>
+                <option value="POST">POST</option>
+                <option value="PUT">PUT</option>
+                <option value="PATCH">PATCH</option>
+                <option value="DELETE">DELETE</option>
+              </select>
+            </label>
+            <label
+              >Payload
+              <button
+                type="button"
+                class="hint-toggle"
+                title="If you add Variables below, this becomes just the GraphQL query text, and the full request body is built for you."
+              >
+                ?</button
+              ><textarea id="query-payload"></textarea>
+            </label>
+          </div>
+          <div id="query-smwAskFields">
+            <label
+              >Wiki index.php URL <span class="required-marker">*</span
+              ><input id="query-smwEndpoint" type="text" placeholder="https://yourwiki.example.com/w/index.php"
+            /></label>
+            <div class="options-group">
+              Conditions <span class="required-marker">*</span>
+              <button
+                type="button"
+                class="hint-toggle"
+                title="Each row becomes [[Property::Value]] - a plain equality condition, not arbitrary bracket syntax (no OR-conditions, ranges, or bare categories)."
+              >
+                ?</button
+              >
+              <div id="query-smwConditionRows"></div>
+              <button id="query-addSmwConditionButton" type="button">Add condition</button>
+            </div>
+            <label
+              >Printouts
+              <button type="button" class="hint-toggle" title="One property name per line, without the leading ?.">
+                ?</button
+              ><textarea id="query-smwPrintouts"></textarea
+            ></label>
+            <div class="options-group">
+              Parameters
+              <button
+                type="button"
+                class="hint-toggle"
+                title="Other Special:Ask parameters (sort, order, eq, limit, offset, mainlabel, ...). format and headers are always forced to csv/show regardless of what's set here, since this scaffold only works with CSV output."
+              >
+                ?</button
+              >
+              <div id="query-smwParameterRows"></div>
+              <button id="query-addSmwParameterButton" type="button">Add parameter</button>
+            </div>
+            <div>
+              <button id="query-smwPreviewButton" type="button">Preview URL</button>
+              <div id="query-smwPreviewResult" class="field-note"></div>
+            </div>
+          </div>
           <div id="query-jsonFields">
             <label>
               API style
@@ -1062,6 +1110,113 @@
         byId('query-variableRows').innerHTML = '';
       }
 
+      // Shared by the smw-ask Conditions and Parameters rows below -
+      // both are plain key/value pairs, structurally identical to the
+      // Variables row above, just feeding different persisted shapes
+      // ({property, value} vs {key, value}) and different containers.
+      function addKeyValueRow(containerId, keyPlaceholder, valuePlaceholder, key, value) {
+        var row = document.createElement('div');
+        row.className = 'smw-row';
+        row.innerHTML =
+          '<input type="text" class="smw-row-key" placeholder="' +
+          keyPlaceholder +
+          '" />' +
+          '<input type="text" class="smw-row-value" placeholder="' +
+          valuePlaceholder +
+          '" />' +
+          '<button type="button">✕</button>';
+        row.querySelector('.smw-row-key').value = key || '';
+        row.querySelector('.smw-row-value').value = value || '';
+        row.querySelector('button').addEventListener('click', function () {
+          row.remove();
+        });
+        byId(containerId).appendChild(row);
+      }
+
+      function collectKeyValueRows(containerId) {
+        return Array.prototype.slice
+          .call(byId(containerId).querySelectorAll('.smw-row'))
+          .map(function (row) {
+            return {
+              key: row.querySelector('.smw-row-key').value.trim(),
+              value: row.querySelector('.smw-row-value').value,
+            };
+          })
+          .filter(function (row) {
+            return row.key;
+          });
+      }
+
+      function addSmwConditionRow(condition) {
+        addKeyValueRow(
+          'query-smwConditionRows',
+          'Property',
+          'Value',
+          condition && condition.property,
+          condition && condition.value
+        );
+      }
+
+      function resetSmwConditionRows() {
+        byId('query-smwConditionRows').innerHTML = '';
+      }
+
+      function collectSmwConditions() {
+        return collectKeyValueRows('query-smwConditionRows').map(function (row) {
+          return { property: row.key, value: row.value };
+        });
+      }
+
+      function addSmwParameterRow(parameter) {
+        addKeyValueRow(
+          'query-smwParameterRows',
+          'Key',
+          'Value',
+          parameter && parameter.key,
+          parameter && parameter.value
+        );
+      }
+
+      function resetSmwParameterRows() {
+        byId('query-smwParameterRows').innerHTML = '';
+      }
+
+      function collectSmwParameters() {
+        return collectKeyValueRows('query-smwParameterRows');
+      }
+
+      function collectSmwPrintouts() {
+        return byId('query-smwPrintouts')
+          .value.split('\n')
+          .map(function (line) {
+            return line.trim();
+          })
+          .filter(function (line) {
+            return line;
+          });
+      }
+
+      // Calls the same buildSpecialAskUrl function buildJob.js uses
+      // server-side, just to show the result rather than build a job
+      // with it - lets the user verify the constructed URL before ever
+      // saving or running the query.
+      function previewSmwAskUrlClicked() {
+        var baseUrl = byId('query-smwEndpoint').value.trim();
+        byId('query-smwPreviewResult').textContent = 'Building preview…';
+        google.script.run
+          .withSuccessHandler(function (url) {
+            byId('query-smwPreviewResult').textContent = url;
+          })
+          .withFailureHandler(function (error) {
+            byId('query-smwPreviewResult').textContent = 'Preview failed: ' + (error.message || error);
+          })
+          .buildSpecialAskUrl(baseUrl, {
+            conditions: collectSmwConditions(),
+            printouts: collectSmwPrintouts(),
+            parameters: collectSmwParameters(),
+          });
+      }
+
       // GraphQL-specific fields (response root path, pagination) are
       // hidden for "Simple / REST" - they're rare/confusing for a plain
       // REST call, and this project has no non-GraphQL pagination
@@ -1080,14 +1235,19 @@
         showApiStyleFields();
       }
 
-      // Unlike apiStyle, responseFormat is a real persisted field - CSV
-      // mode hides the whole JSON/ImportJSON section wholesale, since
-      // none of it (root path navigation, array expansion, GraphQL
-      // variables, ImportJSON query/options) applies to an already-flat
-      // CSV response.
+      // Unlike apiStyle, responseFormat is a real persisted field.
+      // json shows the JSON/ImportJSON section plus the raw
+      // Endpoint/Method/Payload fields; csv shows just the raw
+      // endpoint fields (none of the JSON-flattening options apply to
+      // an already-flat CSV response); smw-ask replaces the raw
+      // endpoint fields entirely with its own structured
+      // conditions/printouts/parameters, since its endpoint is always
+      // computed, never hand-typed.
       function showResponseFormatFields() {
         var responseFormat = byId('query-responseFormat').value;
-        byId('query-jsonFields').style.display = responseFormat === 'csv' ? 'none' : 'block';
+        byId('query-jsonFields').style.display = responseFormat === 'json' ? 'block' : 'none';
+        byId('query-endpointFields').style.display = responseFormat === 'smw-ask' ? 'none' : 'block';
+        byId('query-smwAskFields').style.display = responseFormat === 'smw-ask' ? 'block' : 'none';
       }
 
       function onResponseFormatChanged() {
@@ -1112,6 +1272,11 @@
         importJsonOptionKeys.forEach(function (key) {
           byId('query-opt-' + key).checked = false;
         });
+        byId('query-smwEndpoint').value = '';
+        resetSmwConditionRows();
+        byId('query-smwPrintouts').value = '';
+        resetSmwParameterRows();
+        byId('query-smwPreviewResult').textContent = '';
         byId('query-destination').value = '';
         byId('query-formError').textContent = '';
         editingQueryOriginalDestination = null;
@@ -1131,6 +1296,14 @@
         // exactly what's actually stored, not this default, so it's set
         // here rather than in resetQueryForm (shared by both paths).
         byId('query-opt-rawHeaders').checked = true;
+        // Sensible starting point for a new smw-ask query - format/
+        // headers are forced by buildSpecialAskUrl regardless, but
+        // showing them here (rather than nothing) makes it obvious
+        // they're part of the request. mainlabel is genuinely just a
+        // suggestion - buildSpecialAskUrl never touches it.
+        addSmwParameterRow({ key: 'format', value: 'csv' });
+        addSmwParameterRow({ key: 'headers', value: 'show' });
+        addSmwParameterRow({ key: 'mainlabel', value: 'page' });
         byId('query-formLegend').textContent = 'Add query';
         byId('query-form').style.display = 'block';
       }
@@ -1165,6 +1338,10 @@
             checkbox.checked = true;
           }
         });
+        byId('query-smwEndpoint').value = query.smwEndpoint || '';
+        (query.smwConditions || []).forEach(addSmwConditionRow);
+        byId('query-smwPrintouts').value = (query.smwPrintouts || []).join('\n');
+        (query.smwParameters || []).forEach(addSmwParameterRow);
         byId('query-destination').value = query.destination || '';
         editingQueryOriginalDestination = query.destination || null;
         byId('query-form').style.display = 'block';
@@ -1202,6 +1379,10 @@
           importJsonOptions: importJsonOptionKeys.filter(function (key) {
             return byId('query-opt-' + key).checked;
           }),
+          smwEndpoint: byId('query-smwEndpoint').value.trim(),
+          smwConditions: collectSmwConditions(),
+          smwPrintouts: collectSmwPrintouts(),
+          smwParameters: collectSmwParameters(),
         };
         if (editingQueryId) {
           config.id = editingQueryId;
@@ -1210,6 +1391,16 @@
         if (!config.name) {
           byId('query-formError').textContent = 'Name is required.';
           return;
+        }
+        if (config.responseFormat === 'smw-ask') {
+          if (!config.smwEndpoint) {
+            byId('query-formError').textContent = 'Wiki index.php URL is required.';
+            return;
+          }
+          if (config.smwConditions.length === 0) {
+            byId('query-formError').textContent = 'At least one condition is required.';
+            return;
+          }
         }
         if (!rawDestination) {
           byId('query-formError').textContent = 'Destination named range is required.';
@@ -1483,6 +1674,13 @@
       byId('query-addVariableButton').addEventListener('click', function () {
         addVariableRow();
       });
+      byId('query-addSmwConditionButton').addEventListener('click', function () {
+        addSmwConditionRow();
+      });
+      byId('query-addSmwParameterButton').addEventListener('click', function () {
+        addSmwParameterRow();
+      });
+      byId('query-smwPreviewButton').addEventListener('click', previewSmwAskUrlClicked);
 
       // "Authorize" opens the OAuth consent flow in a separate tab, and
       // other state can change while this sidebar isn't the focused tab

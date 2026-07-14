@@ -28,6 +28,7 @@ import {
   toggleConnection5,
 } from './menu.js';
 import {
+  buildSpecialAskUrl,
   deleteQuery,
   exportQuery,
   importQuery,
@@ -78,6 +79,11 @@ function createApiGasPump(scriptProperties, userProperties, scriptId) {
     // SpreadsheetApp/Ui, so it's a direct passthrough (same as
     // showConfigurationSidebar below), not a bound wrapper.
     resolveQueryDestination,
+    // Pure, no GAS dependency at all - also a direct passthrough. The
+    // sidebar's "Preview URL" button calls this same function
+    // buildJob.js uses server-side, just to show the result rather
+    // than build a job with it.
+    buildSpecialAskUrl,
     runQuery: (id) => runQuery(id, stores, scriptId),
     runAllQueries: () => runAllQueries(stores, scriptId),
     listConnectionsForPicker: () => listConnectionsForPicker(stores),

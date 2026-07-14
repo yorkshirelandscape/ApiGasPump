@@ -63,6 +63,16 @@ describe('createApiGasPump', () => {
     expect(result).toEqual({ ok: true, destination: 'My_Query' });
   });
 
+  it('exposes buildSpecialAskUrl as a direct passthrough (pure, no GAS dependency at all)', () => {
+    const url = pump.buildSpecialAskUrl('https://wiki.example.com/w/index.php', {
+      conditions: [{ property: 'Category', value: 'Foo' }],
+    });
+
+    expect(url).toBe(
+      'https://wiki.example.com/w/index.php?title=Special:Ask&q=%5B%5BCategory%3A%3AFoo%5D%5D&p=format%3Dcsv%2Fheaders%3Dshow&po='
+    );
+  });
+
   it('binds stores into showStatusDialog too, so it can list connections/queries live', () => {
     pump.showStatusDialog();
 

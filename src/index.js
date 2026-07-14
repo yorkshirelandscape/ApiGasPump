@@ -30,6 +30,7 @@ import {
   toggleConnection5,
 } from './server/menu.js';
 import {
+  buildSpecialAskUrl,
   deleteQuery,
   exportQuery,
   importQuery,
@@ -44,6 +45,7 @@ import {
 
 export {
   authCallback,
+  buildSpecialAskUrl,
   createApiGasPump,
   deleteConnection,
   deleteQuery,
