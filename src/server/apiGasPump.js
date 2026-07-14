@@ -1,14 +1,15 @@
 import { authCallback } from './api_service.js';
+import { exportConfiguration, importConfiguration } from './configExport.js';
 import {
   deleteConnection,
+  exportConnection,
   getConnectionAuthorizationUrl,
   getConnectionIdByName,
   getOAuth2CallbackUri,
-  importConnectionSecret,
+  importConnection,
   listConnections,
   saveConnection,
   setConnectionSecret,
-  shareConnectionSecret,
 } from './connections.js';
 import {
   onOpen,
@@ -57,11 +58,13 @@ function createApiGasPump(scriptProperties, userProperties, scriptId) {
     saveConnection: (config) => saveConnection(config, stores),
     deleteConnection: (id) => deleteConnection(id, stores),
     getConnectionAuthorizationUrl: (id) => getConnectionAuthorizationUrl(id, stores),
-    shareConnectionSecret: (id, passphrase) => shareConnectionSecret(id, passphrase, stores),
-    importConnectionSecret: (id, blob, passphrase) => importConnectionSecret(id, blob, passphrase, stores),
+    exportConnection: (id, passphrase) => exportConnection(id, passphrase, stores),
+    importConnection: (blob, passphrase) => importConnection(blob, passphrase, stores),
     setConnectionSecret: (id, headerId, value) => setConnectionSecret(id, headerId, value, stores),
     getConnectionIdByName: (name) => getConnectionIdByName(name, stores),
     getOAuth2CallbackUri: () => getOAuth2CallbackUri(scriptId),
+    exportConfiguration: (passphrase) => exportConfiguration(passphrase, stores),
+    importConfiguration: (blob, passphrase) => importConfiguration(blob, passphrase, stores),
 
     // Queries
     listQueries: () => listQueries(stores),

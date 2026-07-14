@@ -96,6 +96,17 @@
         color: #b00020;
         margin-top: 6px;
       }
+      #exportResult {
+        border: 1px solid #ccc;
+        border-radius: 4px;
+        padding: 8px;
+        margin-bottom: 8px;
+      }
+      #exportResult textarea {
+        font-family: monospace;
+        font-size: 11px;
+        margin-top: 4px;
+      }
       .oauth2-fields,
       .header-fields,
       .store-field,
@@ -218,12 +229,20 @@
     <div class="main">
       <div id="globalError" class="error" style="display: none"></div>
 
+      <div id="exportResult" style="display: none">
+        <div class="field-note">Copy this and send it to your teammate (send the passphrase separately):</div>
+        <textarea id="exportResultBlob" readonly rows="4"></textarea>
+        <button type="button" onclick="copyToClipboard('exportResultBlob', this)">Copy</button>
+        <button type="button" id="exportResultCloseButton">Close</button>
+      </div>
+
       <div class="tabs">
         <button id="tab-queries" class="tab-button active" type="button">Queries</button>
         <button id="tab-connections" class="tab-button" type="button">Connections</button>
       </div>
       <div class="action-bar">
         <button id="conn-addButton" type="button" style="display: none">Add connection</button>
+        <button id="conn-importButton" type="button" style="display: none">Import connection...</button>
         <button id="query-addButton" type="button">Add query</button>
         <button id="query-runAllButton" type="button">Run all</button>
         <button id="refreshButton" type="button">Refresh</button>
@@ -431,6 +450,10 @@
         <code id="oauth2CallbackUriFooter"></code>
         <button type="button" onclick="copyToClipboard('oauth2CallbackUriFooter', this)">Copy</button>
       </div>
+      <div class="callback-uri-row">
+        <button type="button" id="exportConfigurationButton">Export configuration...</button>
+        <button type="button" id="importConfigurationButton">Import configuration...</button>
+      </div>
     </div>
 
     <script>
@@ -463,6 +486,7 @@
         byId('tab-connections').className = 'tab-button' + (isConnections ? ' active' : '');
         byId('tab-queries').className = 'tab-button' + (isConnections ? '' : ' active');
         byId('conn-addButton').style.display = isConnections ? '' : 'none';
+        byId('conn-importButton').style.display = isConnections ? '' : 'none';
         byId('query-addButton').style.display = isConnections ? 'none' : '';
         byId('query-runAllButton').style.display = isConnections ? 'none' : '';
         if (isConnections) {
@@ -555,9 +579,7 @@
             (connection.authType === 'oauth2'
               ? '<button data-action="authorize">' + (authorized ? 'Refresh' : 'Authorize') + '</button>'
               : '') +
-            (connection.authType === 'header'
-              ? '<button data-action="share">Share</button><button data-action="import">Import</button>'
-              : '') +
+            '<button data-action="export">Export</button>' +
             '<span class="status-icon"></span>' +
             '</div>';
 
@@ -585,18 +607,9 @@
               authorizeOrRefreshClicked(connection.id, authorizeButton);
             });
           }
-          var shareButton = div.querySelector('[data-action="share"]');
-          if (shareButton) {
-            shareButton.addEventListener('click', function () {
-              shareClicked(connection.id);
-            });
-          }
-          var importButton = div.querySelector('[data-action="import"]');
-          if (importButton) {
-            importButton.addEventListener('click', function () {
-              importClicked(connection.id);
-            });
-          }
+          div.querySelector('[data-action="export"]').addEventListener('click', function () {
+            exportConnectionClicked(connection.id);
+          });
 
           container.appendChild(div);
         });
@@ -823,7 +836,17 @@
           .getConnectionAuthorizationUrl(id);
       }
 
-      function shareClicked(id) {
+      function showExportResult(blob) {
+        byId('exportResultBlob').value = blob;
+        byId('exportResult').style.display = 'block';
+      }
+
+      function hideExportResult() {
+        byId('exportResult').style.display = 'none';
+        byId('exportResultBlob').value = '';
+      }
+
+      function exportConnectionClicked(id) {
         var passphrase = window.prompt(
           "Choose a passphrase. Tell your teammate what it is separately (e.g. out loud) - don't send it alongside the exported blob."
         );
@@ -831,32 +854,39 @@
           return;
         }
         google.script.run
-          .withSuccessHandler(function (blob) {
-            window.prompt('Copy this and send it to your teammate:', blob);
-          })
+          .withSuccessHandler(showExportResult)
           .withFailureHandler(function (error) {
-            window.alert('Could not share secret: ' + (error.message || error));
+            window.alert('Could not export connection: ' + (error.message || error));
           })
-          .shareConnectionSecret(id, passphrase);
+          .exportConnection(id, passphrase);
       }
 
-      function importClicked(id) {
-        var blob = window.prompt('Paste the shared secret blob:');
+      // Not tied to any particular row - the blob carries its own id,
+      // which determines whether this creates a new connection or
+      // overwrites an existing one (see importConnection's own doc
+      // comment in connections.js).
+      function importConnectionClicked() {
+        var blob = window.prompt('Paste the exported connection blob:');
         if (!blob) {
           return;
         }
-        var passphrase = window.prompt('Enter the passphrase your teammate gave you:');
+        var passphrase = window.prompt('Enter the passphrase whoever exported it gave you:');
         if (!passphrase) {
           return;
         }
         google.script.run
-          .withSuccessHandler(function () {
-            window.alert('Secret imported successfully.');
+          .withSuccessHandler(function (saved) {
+            var message = 'Connection "' + (saved.name || '(unnamed connection)') + '" imported.';
+            if (saved.authType === 'oauth2') {
+              message += ' It still needs to be authorized - click Authorize on it once imported.';
+            }
+            window.alert(message);
+            refreshConnections();
           })
           .withFailureHandler(function (error) {
-            window.alert('Could not import secret: ' + (error.message || error));
+            window.alert('Could not import connection: ' + (error.message || error));
           })
-          .importConnectionSecret(id, blob, passphrase);
+          .importConnection(blob, passphrase);
       }
 
       // ---- Queries tab ----
@@ -1193,6 +1223,51 @@
 
       // ---- Shared ----
 
+      function exportConfigurationClicked() {
+        var passphrase = window.prompt(
+          "Choose a passphrase. Tell your teammate what it is separately (e.g. out loud) - don't send it alongside the exported blob."
+        );
+        if (!passphrase) {
+          return;
+        }
+        google.script.run
+          .withSuccessHandler(showExportResult)
+          .withFailureHandler(function (error) {
+            window.alert('Could not export configuration: ' + (error.message || error));
+          })
+          .exportConfiguration(passphrase);
+      }
+
+      // Not tied to any particular connection/query - every id in the
+      // blob determines its own destination, same as importConnection.
+      function importConfigurationClicked() {
+        var blob = window.prompt('Paste the exported configuration blob:');
+        if (!blob) {
+          return;
+        }
+        var passphrase = window.prompt('Enter the passphrase whoever exported it gave you:');
+        if (!passphrase) {
+          return;
+        }
+        google.script.run
+          .withSuccessHandler(function (summary) {
+            window.alert(
+              'Imported ' +
+                summary.connections +
+                ' connection(s) and ' +
+                summary.queries +
+                ' quer' +
+                (summary.queries === 1 ? 'y' : 'ies') +
+                '. Any OAuth2 connections still need to be authorized.'
+            );
+            refreshAll();
+          })
+          .withFailureHandler(function (error) {
+            window.alert('Could not import configuration: ' + (error.message || error));
+          })
+          .importConfiguration(blob, passphrase);
+      }
+
       function copyToClipboard(elementId, buttonEl) {
         var el = byId(elementId);
         var text = 'value' in el ? el.value : el.textContent;
@@ -1266,6 +1341,10 @@
       byId('refreshButton').addEventListener('click', refreshAll);
 
       byId('conn-addButton').addEventListener('click', startAddConnection);
+      byId('conn-importButton').addEventListener('click', importConnectionClicked);
+      byId('exportResultCloseButton').addEventListener('click', hideExportResult);
+      byId('exportConfigurationButton').addEventListener('click', exportConfigurationClicked);
+      byId('importConfigurationButton').addEventListener('click', importConfigurationClicked);
       byId('conn-saveButton').addEventListener('click', saveConnectionClicked);
       byId('conn-cancelButton').addEventListener('click', cancelConnectionForm);
       byId('conn-authType').addEventListener('change', onAuthTypeChanged);

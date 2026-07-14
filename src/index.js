@@ -1,15 +1,16 @@
 import { authCallback } from './server/api_service.js';
 import { createApiGasPump } from './server/apiGasPump.js';
+import { exportConfiguration, importConfiguration } from './server/configExport.js';
 import {
   deleteConnection,
+  exportConnection,
   getConnectionAuthorizationUrl,
   getConnectionIdByName,
   getOAuth2CallbackUri,
-  importConnectionSecret,
+  importConnection,
   listConnections,
   saveConnection,
   setConnectionSecret,
-  shareConnectionSecret,
   toggleConnectionAuth,
 } from './server/connections.js';
 import {
@@ -43,10 +44,13 @@ export {
   createApiGasPump,
   deleteConnection,
   deleteQuery,
+  exportConfiguration,
+  exportConnection,
   getConnectionAuthorizationUrl,
   getConnectionIdByName,
   getOAuth2CallbackUri,
-  importConnectionSecret,
+  importConfiguration,
+  importConnection,
   listConnections,
   listConnectionsForPicker,
   listQueries,
@@ -63,7 +67,6 @@ export {
   saveQuery,
   setConnectionSecret,
   setQueryOrigin,
-  shareConnectionSecret,
   showConfigurationSidebar,
   showStatusDialog,
   toggleConnection1,

@@ -1,11 +1,36 @@
 import { HeaderAuth } from './api/auth/HeaderAuth.js';
-import { exportSecret, importSecret } from './api/auth/secretSharing.js';
+import { exportSecret } from './api/auth/secretSharing.js';
 import { buildAuth } from './connections/buildAuth.js';
 import {
   deleteConnection,
   listConnections as listConnectionConfigs,
   saveConnection as saveConnectionConfig,
 } from './connections/connectionStore.js';
+import { parseExportBlob, wrapExport } from './exportFormat.js';
+
+/**
+ * Builds a full, secrets-inlined snapshot of a connection - the config
+ * as stored, plus (for header-auth) each header's current value. For
+ * oauth2, clientSecret already lives directly in the stored config
+ * (see connectionStore.js), so it rides along with no extra work here.
+ * Deliberately never touches the OAuth2 *token* itself - that's a
+ * personal consent grant, not a shared app credential, and stays out
+ * of every export (see exportConnection's own doc comment for why).
+ * @param {object} connection A connection config (from findConnection,
+ *   not the status-annotated listConnections()).
+ * @param {{user: GoogleAppsScript.Properties.Properties, script: GoogleAppsScript.Properties.Properties}} stores
+ * @returns {object}
+ */
+function withInlinedSecrets(connection, stores) {
+  if (connection.authType !== 'header') {
+    return connection;
+  }
+  const auth = buildAuth(connection, stores);
+  return {
+    ...connection,
+    headers: connection.headers.map((header) => ({ ...header, value: auth.getValue(header.id) })),
+  };
+}
 
 // Assigns a stable id to any header lacking one (new rows added in the
 // sidebar arrive as {name} only) and rejects blank/duplicate names -
@@ -221,87 +246,81 @@ function getOAuth2CallbackUri(scriptId) {
 }
 
 /**
- * Exports every one of a header-auth connection's currently-set header
- * values as one passphrase-protected blob, so they can be shared with a
- * teammate out-of-band (e.g. pasted into chat) without exposing them in
- * plaintext. All of a connection's headers move together, on the
- * assumption that they're necessarily-related secrets for the same
- * connection, rather than requiring a separate share per header. Tell
- * them the passphrase separately - never alongside the blob.
+ * Exports a connection as a complete, immediately-usable snapshot -
+ * config plus every real secret it currently holds (header values;
+ * for OAuth2, clientSecret is already part of the stored config) - as
+ * one passphrase-protected blob, for handing to a teammate (backup,
+ * clone, migration) rather than a sanitized/debugging copy. The id is
+ * preserved as-is (see importConnection's doc comment for why).
+ * Deliberately excludes the OAuth2 *token* itself - that's a personal
+ * consent grant, not a shared app credential; sharing it would let the
+ * recipient act as the original authorizer. A recipient importing an
+ * OAuth2 connection gets working client credentials but still has to
+ * click Authorize themselves. Tell them the passphrase separately -
+ * never alongside the blob. Supersedes the old header-only
+ * shareConnectionSecret, which this replaces entirely.
  * @param {string} id
  * @param {string} passphrase
  * @param {{user: GoogleAppsScript.Properties.Properties, script: GoogleAppsScript.Properties.Properties}} stores
  * @returns {string} The exported blob.
  */
-function shareConnectionSecret(id, passphrase, stores) {
-  const connection = findConnection(id, stores);
-  if (connection.authType !== 'header') {
-    throw new Error(`Connection "${id}" is not a header-auth connection - nothing to share.`);
-  }
-  const auth = buildAuth(connection, stores);
-  const values = connection.headers.reduce((acc, header) => {
-    const value = auth.getValue(header.id);
-    return value ? { ...acc, [header.name]: value } : acc;
-  }, {});
-  if (Object.keys(values).length === 0) {
-    throw new Error(`Connection "${id}" has no secrets set yet - nothing to share.`);
-  }
-  return exportSecret(JSON.stringify(values), passphrase);
+function exportConnection(id, passphrase, stores) {
+  const connection = withInlinedSecrets(findConnection(id, stores), stores);
+  return exportSecret(JSON.stringify(wrapExport('connection', { connection })), passphrase);
 }
 
 /**
- * Imports a secret blob produced by shareConnectionSecret() and applies
- * each entry to the matching current header (by name). A header present
- * in the blob but no longer configured on this connection (renamed or
- * removed since the blob was exported) is skipped rather than failing
- * the whole import - the returned summary reports which names actually
- * landed and which didn't, so the caller can explain what happened
- * instead of a silent partial no-op.
- * @param {string} id
+ * Saves a secrets-inlined connection snapshot (the shape
+ * withInlinedSecrets/exportConnection produce) back into storage,
+ * restoring header secret values along the way - the shared core of
+ * importConnection (single-connection) and importConfiguration
+ * (whole-configuration), factored out since both need exactly this
+ * "given a decrypted snapshot, apply it" step, just with the blob
+ * decryption happening at a different level.
+ * @param {object} connection A snapshot from withInlinedSecrets.
+ * @param {{user: GoogleAppsScript.Properties.Properties, script: GoogleAppsScript.Properties.Properties}} stores
+ * @returns {object} The saved connection.
+ */
+function applyConnectionSnapshot(connection, stores) {
+  const isHeader = connection.authType === 'header';
+  const configToSave = isHeader
+    ? { ...connection, headers: connection.headers.map(({ id: headerId, name }) => ({ id: headerId, name })) }
+    : connection;
+  const saved = saveConnection(configToSave, stores);
+  if (isHeader) {
+    const auth = buildAuth(saved, stores);
+    connection.headers.forEach((header) => auth.setValue(header.id, header.value));
+  }
+  return saved;
+}
+
+/**
+ * Imports a blob produced by exportConnection(). Creates a new
+ * connection, or overwrites the existing one in place if its id
+ * matches (saveConnection's own upsert-by-id behavior - the id is
+ * preserved on export specifically so re-importing an updated copy of
+ * the same connection updates it rather than duplicating it).
  * @param {string} blob
  * @param {string} passphrase
  * @param {{user: GoogleAppsScript.Properties.Properties, script: GoogleAppsScript.Properties.Properties}} stores
- * @returns {{imported: string[], skipped: string[]}} Header names applied
- *   vs. header names present in the blob but not found on this connection.
+ * @returns {object} The saved connection.
  */
-function importConnectionSecret(id, blob, passphrase, stores) {
-  const connection = findConnection(id, stores);
-  if (connection.authType !== 'header') {
-    throw new Error(`Connection "${id}" is not a header-auth connection.`);
-  }
-  const decrypted = importSecret(blob, passphrase);
-  let values;
-  try {
-    values = JSON.parse(decrypted);
-  } catch (e) {
-    throw new Error(
-      `Connection "${id}": this secret was shared from an older version of ApiGasPump (before multiple headers per connection) - ask them to re-share it.`
-    );
-  }
-  const auth = buildAuth(connection, stores);
-  const imported = [];
-  const skipped = [];
-  Object.keys(values).forEach((name) => {
-    const header = connection.headers.find((h) => h.name === name);
-    if (header) {
-      auth.setValue(header.id, values[name]);
-      imported.push(name);
-    } else {
-      skipped.push(name);
-    }
-  });
-  return { imported, skipped };
+function importConnection(blob, passphrase, stores) {
+  const { connection } = parseExportBlob(blob, passphrase, 'connection');
+  return applyConnectionSnapshot(connection, stores);
 }
 
 export {
+  applyConnectionSnapshot,
   deleteConnection,
+  exportConnection,
   getConnectionAuthorizationUrl,
   getConnectionIdByName,
   getOAuth2CallbackUri,
-  importConnectionSecret,
+  importConnection,
   listConnections,
   saveConnection,
   setConnectionSecret,
-  shareConnectionSecret,
   toggleConnectionAuth,
+  withInlinedSecrets,
 };

@@ -4,14 +4,14 @@ import { HeaderAuth } from '../src/server/api/auth/HeaderAuth.js';
 import { exportSecret } from '../src/server/api/auth/secretSharing.js';
 import {
   deleteConnection,
+  exportConnection,
   getConnectionAuthorizationUrl,
   getConnectionIdByName,
   getOAuth2CallbackUri,
-  importConnectionSecret,
+  importConnection,
   listConnections,
   saveConnection,
   setConnectionSecret,
-  shareConnectionSecret,
   toggleConnectionAuth,
 } from '../src/server/connections.js';
 import { installGasStubs, makeStores } from './gas-stubs.js';
@@ -56,89 +56,112 @@ describe('connections server functions', () => {
     expect(() => getConnectionAuthorizationUrl('missing', stores)).toThrow(/No connection found/);
   });
 
-  it('shareConnectionSecret exports every header value as one bundle, importable elsewhere', () => {
-    const saved = saveConnection(
-      {
-        id: 'header-conn',
-        name: 'Header conn',
-        authType: 'header',
-        headers: [{ name: 'X-Api-Key' }, { name: 'X-Client-Id' }],
-      },
-      stores
-    );
-    setConnectionSecret('header-conn', saved.headers[0].id, 'top-secret', stores);
-    setConnectionSecret('header-conn', saved.headers[1].id, 'client-123', stores);
+  describe('exportConnection/importConnection', () => {
+    it('round-trips a header connection, including its real secret values', () => {
+      const saved = saveConnection(
+        {
+          id: 'header-conn',
+          name: 'Header conn',
+          authType: 'header',
+          headers: [{ name: 'X-Api-Key' }, { name: 'X-Client-Id' }],
+        },
+        stores
+      );
+      setConnectionSecret('header-conn', saved.headers[0].id, 'top-secret', stores);
+      setConnectionSecret('header-conn', saved.headers[1].id, 'client-123', stores);
 
-    const blob = shareConnectionSecret('header-conn', 'a passphrase', stores);
+      const blob = exportConnection('header-conn', 'a passphrase', stores);
+      new HeaderAuth('header-conn', { headers: saved.headers, stores }).reset();
+      const imported = importConnection(blob, 'a passphrase', stores);
 
-    new HeaderAuth('header-conn', { headers: saved.headers, stores }).reset();
-    const result = importConnectionSecret('header-conn', blob, 'a passphrase', stores);
-
-    expect(new HeaderAuth('header-conn', { headers: saved.headers, stores }).getHeaders()).toEqual({
-      'X-Api-Key': 'top-secret',
-      'X-Client-Id': 'client-123',
+      expect(imported.id).toBe('header-conn');
+      expect(new HeaderAuth('header-conn', { headers: saved.headers, stores }).getHeaders()).toEqual({
+        'X-Api-Key': 'top-secret',
+        'X-Client-Id': 'client-123',
+      });
     });
-    expect(result).toEqual({ imported: ['X-Api-Key', 'X-Client-Id'], skipped: [] });
-  });
 
-  it('shareConnectionSecret throws for a non-header connection', () => {
-    saveConnection({ id: 'none-conn', name: 'None', authType: 'none' }, stores);
+    it('round-trips an oauth2 connection, including clientSecret', () => {
+      saveConnection(
+        {
+          id: 'oauth-conn',
+          name: 'OAuth conn',
+          authType: 'oauth2',
+          oauth2: {
+            clientId: 'id',
+            clientSecret: 'shh',
+            authEndpoint: 'https://example.com/authorize',
+            tokenEndpoint: 'https://example.com/token',
+            scopes: ['openid'],
+          },
+        },
+        stores
+      );
 
-    expect(() => shareConnectionSecret('none-conn', 'pass', stores)).toThrow(/not a header-auth connection/);
-  });
+      const blob = exportConnection('oauth-conn', 'a passphrase', stores);
+      deleteConnection('oauth-conn', stores);
+      const imported = importConnection(blob, 'a passphrase', stores);
 
-  it('shareConnectionSecret throws when no secret has been set yet', () => {
-    saveConnection(
-      {
-        id: 'header-conn-empty',
-        name: 'Header conn',
-        authType: 'header',
-        headers: [{ name: 'X-Api-Key' }],
-      },
-      stores
-    );
+      expect(imported.oauth2).toEqual({
+        clientId: 'id',
+        clientSecret: 'shh',
+        authEndpoint: 'https://example.com/authorize',
+        tokenEndpoint: 'https://example.com/token',
+        scopes: ['openid'],
+      });
+    });
 
-    expect(() => shareConnectionSecret('header-conn-empty', 'pass', stores)).toThrow(/no secrets set/);
-  });
+    it('round-trips a no-auth connection', () => {
+      saveConnection({ id: 'none-conn', name: 'Public API', authType: 'none' }, stores);
 
-  it('importConnectionSecret throws for a non-header connection', () => {
-    saveConnection({ id: 'none-conn', name: 'None', authType: 'none' }, stores);
+      const blob = exportConnection('none-conn', 'a passphrase', stores);
+      deleteConnection('none-conn', stores);
+      const imported = importConnection(blob, 'a passphrase', stores);
 
-    expect(() => importConnectionSecret('none-conn', 'blob', 'pass', stores)).toThrow(/not a header-auth connection/);
-  });
+      expect(imported).toEqual({ id: 'none-conn', name: 'Public API', authType: 'none' });
+    });
 
-  it('importConnectionSecret skips a header from the blob that is no longer configured', () => {
-    const saved = saveConnection(
-      { id: 'header-conn2', name: 'Header conn', authType: 'header', headers: [{ name: 'X-Api-Key' }] },
-      stores
-    );
-    setConnectionSecret('header-conn2', saved.headers[0].id, 'top-secret', stores);
-    const blob = shareConnectionSecret('header-conn2', 'a passphrase', stores);
+    it('does not require any header secret to already be set', () => {
+      saveConnection(
+        { id: 'header-conn-empty', name: 'Header conn', authType: 'header', headers: [{ name: 'X-Api-Key' }] },
+        stores
+      );
 
-    // Header renamed since the blob was exported.
-    saveConnection(
-      { id: 'header-conn2', name: 'Header conn', authType: 'header', headers: [{ name: 'X-Api-Key-Renamed' }] },
-      stores
-    );
+      expect(() => exportConnection('header-conn-empty', 'a passphrase', stores)).not.toThrow();
+    });
 
-    const result = importConnectionSecret('header-conn2', blob, 'a passphrase', stores);
+    it('importing the same blob twice updates the existing connection in place, not a duplicate', () => {
+      saveConnection({ id: 'reimport-conn', name: 'Original name', authType: 'none' }, stores);
+      const blob = exportConnection('reimport-conn', 'a passphrase', stores);
 
-    expect(result).toEqual({ imported: [], skipped: ['X-Api-Key'] });
-  });
+      saveConnection({ id: 'reimport-conn', name: 'Changed locally', authType: 'none' }, stores);
+      importConnection(blob, 'a passphrase', stores);
 
-  it('importConnectionSecret gives a clear error for a secret shared before multi-header support existed', () => {
-    const saved = saveConnection(
-      { id: 'header-conn3', name: 'Header conn', authType: 'header', headers: [{ name: 'X-Api-Key' }] },
-      stores
-    );
-    setConnectionSecret('header-conn3', saved.headers[0].id, 'top-secret', stores);
-    // Simulates a blob from before shareConnectionSecret bundled headers
-    // as JSON - back then it just encrypted the bare secret string.
-    const legacyBlob = exportSecret('top-secret', 'a passphrase');
+      const all = listConnections(stores).filter((c) => c.id === 'reimport-conn');
+      expect(all).toHaveLength(1);
+      expect(all[0].name).toBe('Original name');
+    });
 
-    expect(() => importConnectionSecret('header-conn3', legacyBlob, 'a passphrase', stores)).toThrow(
-      /older version of ApiGasPump/
-    );
+    it('importConnection rejects a whole-configuration export blob with a clear error', async () => {
+      const { exportConfiguration } = await import('../src/server/configExport.js');
+      saveConnection({ id: 'conn-a', name: 'A', authType: 'none' }, stores);
+      const configBlob = exportConfiguration('a passphrase', stores);
+
+      expect(() => importConnection(configBlob, 'a passphrase', stores)).toThrow(
+        /is a "configuration" export, not a "connection" export/
+      );
+    });
+
+    it('gives a clear error for a blob from before this export format existed', () => {
+      // Simulates a blob from the original (pre-JSON-bundle) header
+      // secret sharing, which encrypted a bare string directly - not
+      // JSON at all, let alone the {kind, version} wrapper.
+      const legacyBlob = exportSecret('top-secret', 'a passphrase');
+
+      expect(() => importConnection(legacyBlob, 'a passphrase', stores)).toThrow(
+        /doesn't look like an ApiGasPump export/
+      );
+    });
   });
 
   it('deleteConnection removes it from the list', () => {
