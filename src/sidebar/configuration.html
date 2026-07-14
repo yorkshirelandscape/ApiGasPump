@@ -96,10 +96,23 @@
       .graphql-fields {
         display: none;
       }
-      .hint {
-        font-weight: normal;
+      .hint-toggle {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 14px;
+        height: 14px;
+        border-radius: 50%;
+        border: 1px solid #999;
+        background: #fff;
         color: #666;
-        font-size: 12px;
+        font-size: 10px;
+        font-weight: normal;
+        line-height: 1;
+        padding: 0;
+        margin-left: 4px;
+        cursor: help;
+        vertical-align: middle;
       }
       .connection .row,
       .query .row {
@@ -226,14 +239,19 @@
             <label>Client ID<input id="conn-oauth2ClientId" type="text" /></label>
             <label>Client secret<input id="conn-oauth2ClientSecret" type="password" /></label>
             <label
-              >Authorization endpoint <span class="hint">(browser login)</span
+              >Authorization endpoint
+              <button type="button" class="hint-toggle" title="Browser login">?</button
               ><input id="conn-oauth2AuthEndpoint" type="text"
             /></label>
             <label
-              >Token endpoint <span class="hint">(token exchange)</span
+              >Token endpoint <button type="button" class="hint-toggle" title="Token exchange">?</button
               ><input id="conn-oauth2TokenEndpoint" type="text"
             /></label>
-            <label>Scopes (space-separated, optional)<input id="conn-oauth2Scopes" type="text" /></label>
+            <label
+              >Scopes
+              <button type="button" class="hint-toggle" title="Space-separated, optional.">?</button
+              ><input id="conn-oauth2Scopes" type="text"
+            /></label>
           </div>
 
           <div style="margin-top: 10px">
@@ -276,49 +294,76 @@
           </label>
           <label
             >Payload
-            <span class="hint"
-              >(request body, optional - if you add Variables below, this becomes just the GraphQL query text, and the
-              full request body is built for you)</span
+            <button
+              type="button"
+              class="hint-toggle"
+              title="Request body, optional. If you add Variables below, this becomes just the GraphQL query text, and the full request body is built for you."
+            >
+              ?</button
             ><textarea id="query-payload"></textarea>
           </label>
           <label class="checkbox-label"
-            ><input type="checkbox" id="query-expandArraysAsColumns" />Expand nested arrays as columns</label
+            ><input type="checkbox" id="query-expandArraysAsColumns" />Expand nested arrays as columns
+            <button
+              type="button"
+              class="hint-toggle"
+              title="One row per record; a record's own array fields (e.g. players) become numbered columns instead of extra rows."
+            >
+              ?</button
+            ></label
           >
-          <div class="hint">
-            (one row per record; a record's own array fields - e.g. players - become numbered columns instead of extra
-            rows)
-          </div>
           <div class="graphql-fields" id="query-graphqlFields">
             <div class="options-group">
               Variables
-              <span class="hint"
-                >(numbers/true/false/null/{...} are used as their real type; anything else is used as plain text)</span
+              <button
+                type="button"
+                class="hint-toggle"
+                title="Numbers/true/false/null/{...} are used as their real type; anything else is used as plain text."
+              >
+                ?</button
               >
               <div id="query-variableRows"></div>
               <button id="query-addVariableButton" type="button">Add variable</button>
             </div>
             <label
               >Response root path
-              <span class="hint">(navigate into the response before flattening, e.g. data/mySessions/edges)</span
+              <button
+                type="button"
+                class="hint-toggle"
+                title="Navigate into the response before flattening, e.g. data/mySessions/edges."
+              >
+                ?</button
               ><input id="query-responseRootPath" type="text" placeholder="data/mySessions/edges"
             /></label>
             <label
               >Pagination: page info path
-              <span class="hint"
-                >(optional - path to a Relay-style pageInfo object with hasNextPage/endCursor, sibling to the response
-                root path above, e.g. data/mySessions/pageInfo)</span
+              <button
+                type="button"
+                class="hint-toggle"
+                title="Optional. Path to a Relay-style pageInfo object with hasNextPage/endCursor, sibling to the response root path above, e.g. data/mySessions/pageInfo."
+              >
+                ?</button
               ><input id="query-paginationPageInfoPath" type="text" placeholder="data/mySessions/pageInfo"
             /></label>
             <label
               >Pagination: cursor variable name
-              <span class="hint"
-                >(required if page info path is set - the key in the payload's "variables" object that receives each
-                page's cursor)</span
+              <button
+                type="button"
+                class="hint-toggle"
+                title="Required if page info path is set. The key in the payload's &quot;variables&quot; object that receives each page's cursor."
+              >
+                ?</button
               ><input id="query-paginationCursorVariable" type="text" placeholder="after"
             /></label>
           </div>
           <label
-            >ImportJSON query <span class="hint">(comma-separated paths, "/" for everything)</span
+            >ImportJSON query
+            <button
+              type="button"
+              class="hint-toggle"
+              title="Comma-separated paths, &quot;/&quot; for everything."
+            >
+              ?</button
             ><input id="query-importJsonQuery" type="text" placeholder="/"
           /></label>
           <div class="options-group">
