@@ -133,9 +133,17 @@
       }
       .header-row input,
       .variable-row input {
-        flex: 1;
         width: auto;
+        min-width: 0;
         margin-top: 0;
+      }
+      .header-row-name,
+      .variable-row-name {
+        flex: 0 1 35%;
+      }
+      .header-row-value,
+      .variable-row-value {
+        flex: 1 1 auto;
       }
       .header-row button,
       .variable-row button {
