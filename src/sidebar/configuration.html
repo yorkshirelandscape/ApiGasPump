@@ -124,7 +124,7 @@
         color: #b00020;
         margin-left: 2px;
       }
-      .optional-marker {
+      .field-note {
         font-weight: normal;
         color: #666;
         font-size: 12px;
@@ -234,9 +234,7 @@
 
         <fieldset id="conn-form" style="display: none">
           <legend id="conn-formLegend">Add connection</legend>
-          <label
-            >Name <span class="optional-marker">(optional)</span><input id="conn-name" type="text"
-          /></label>
+          <label>Name<input id="conn-name" type="text" /></label>
           <label>
             Auth type
             <select id="conn-authType">
@@ -281,8 +279,7 @@
               ><input id="conn-oauth2TokenEndpoint" type="text"
             /></label>
             <label
-              >Scopes <span class="optional-marker">(optional)</span>
-              <button type="button" class="hint-toggle" title="Space-separated.">?</button
+              >Scopes <button type="button" class="hint-toggle" title="Space-separated.">?</button
               ><input id="conn-oauth2Scopes" type="text"
             /></label>
           </div>
@@ -301,7 +298,7 @@
         <fieldset id="query-form" style="display: none">
           <legend id="query-formLegend">Add query</legend>
           <label
-            >Name <span class="optional-marker">(optional)</span><input id="query-name" type="text"
+            >Name <span class="required-marker">*</span><input id="query-name" type="text"
           /></label>
           <label>
             Connection
@@ -329,7 +326,7 @@
             </select>
           </label>
           <label
-            >Payload <span class="optional-marker">(optional)</span>
+            >Payload
             <button
               type="button"
               class="hint-toggle"
@@ -350,7 +347,7 @@
           >
           <div class="graphql-fields" id="query-graphqlFields">
             <div class="options-group">
-              Variables <span class="optional-marker">(optional)</span>
+              Variables
               <button
                 type="button"
                 class="hint-toggle"
@@ -362,7 +359,7 @@
               <button id="query-addVariableButton" type="button">Add variable</button>
             </div>
             <label
-              >Response root path <span class="optional-marker">(optional)</span>
+              >Response root path
               <button
                 type="button"
                 class="hint-toggle"
@@ -372,7 +369,7 @@
               ><input id="query-responseRootPath" type="text" placeholder="data/mySessions/edges"
             /></label>
             <label
-              >Pagination: page info path <span class="optional-marker">(optional)</span>
+              >Pagination: page info path
               <button
                 type="button"
                 class="hint-toggle"
@@ -383,7 +380,7 @@
             /></label>
             <label
               >Pagination: cursor variable name
-              <span class="optional-marker">(required if page info path is set)</span>
+              <span class="field-note">(required if page info path is set)</span>
               <button
                 type="button"
                 class="hint-toggle"
@@ -1122,6 +1119,10 @@
           config.id = editingQueryId;
         }
 
+        if (!config.name) {
+          byId('query-formError').textContent = 'Name is required.';
+          return;
+        }
         if (!config.destination) {
           byId('query-formError').textContent = 'Destination named range is required.';
           return;
