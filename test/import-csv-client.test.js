@@ -76,5 +76,56 @@ describe('ImportCsvClient', () => {
         ['Hellknight Hill', 'Path,Age of Ashes'],
       ]);
     });
+
+    it('throws a clear error on a non-2xx status instead of trying to parse the error body as CSV', () => {
+      installGasStubs({
+        urlFetchResponses: [{ status: 503, text: 'Service Unavailable' }],
+      });
+      const client = new ImportCsvClient({
+        id: 'test',
+        baseEndpoint: 'https://example.com/ask',
+        auth: fakeAuth(),
+      });
+
+      expect(() => client.run({ method: 'GET', buildRequest: () => ({}) })).toThrow(
+        /request to https:\/\/example\.com\/ask failed with status 503: Service Unavailable/
+      );
+    });
+
+    it('throws a clear error when a 200 response is actually an HTML page (e.g. a WAF block/challenge page)', () => {
+      installGasStubs({
+        urlFetchResponses: [
+          { status: 200, text: '<!DOCTYPE html><html><body>Attention Required! Cloudflare</body></html>' },
+        ],
+      });
+      const client = new ImportCsvClient({
+        id: 'test',
+        baseEndpoint: 'https://example.com/ask',
+        auth: fakeAuth(),
+      });
+
+      expect(() => client.run({ method: 'GET', buildRequest: () => ({}) })).toThrow(
+        /expected CSV from https:\/\/example\.com\/ask but got what looks like an HTML page/
+      );
+    });
+
+    it('truncates a very long error body to a readable snippet', () => {
+      installGasStubs({
+        urlFetchResponses: [{ status: 500, text: 'x'.repeat(1000) }],
+      });
+      const client = new ImportCsvClient({
+        id: 'test',
+        baseEndpoint: 'https://example.com/ask',
+        auth: fakeAuth(),
+      });
+
+      try {
+        client.run({ method: 'GET', buildRequest: () => ({}) });
+        throw new Error('expected client.run to throw');
+      } catch (e) {
+        expect(e.message).toContain('x'.repeat(500));
+        expect(e.message).not.toContain('x'.repeat(501));
+      }
+    });
   });
 });

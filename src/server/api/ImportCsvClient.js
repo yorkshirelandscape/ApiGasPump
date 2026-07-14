@@ -55,7 +55,37 @@ class ImportCsvClient {
     }
 
     const response = UrlFetchApp.fetch(this.baseEndpoint, fetchOptions);
-    return [parseCsv(response.getContentText())];
+    const status = response.getResponseCode();
+    const text = response.getContentText();
+
+    if (status < 200 || status >= 300) {
+      throw new Error(
+        `ImportCsvClient(${this.id}): request to ${this.baseEndpoint} failed with status ${status}: ${ImportCsvClient.#snippet(text)}`
+      );
+    }
+    // A WAF/CDN in front of the real endpoint (e.g. Cloudflare, common
+    // for wiki hosting) can serve a bot-challenge or error page with a
+    // perfectly ordinary 200 status - the status check above wouldn't
+    // catch that. Left unparsed, that HTML's own commas/angle brackets
+    // produce a ragged, nonsensical table that only surfaces much later
+    // as a confusing "columns don't match" error from Range.setValues -
+    // this catches it right at the source, with the actual response
+    // body to explain why.
+    if (ImportCsvClient.#looksLikeHtml(text)) {
+      throw new Error(
+        `ImportCsvClient(${this.id}): expected CSV from ${this.baseEndpoint} but got what looks like an HTML page instead (status ${status}) - the endpoint may be returning an error or block page rather than data: ${ImportCsvClient.#snippet(text)}`
+      );
+    }
+
+    return [parseCsv(text)];
+  }
+
+  static #looksLikeHtml(text) {
+    return /^\s*<(!doctype|html)/i.test(text);
+  }
+
+  static #snippet(text) {
+    return text.length > 500 ? `${text.slice(0, 500)}…` : text;
   }
 }
 
