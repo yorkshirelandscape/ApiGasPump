@@ -31,6 +31,7 @@ import {
 } from './server/menu.js';
 import {
   buildSpecialAskUrl,
+  buildSpecialAskUrlFromQuery,
   deleteQuery,
   exportQuery,
   importQuery,
@@ -46,6 +47,7 @@ import {
 export {
   authCallback,
   buildSpecialAskUrl,
+  buildSpecialAskUrlFromQuery,
   createApiGasPump,
   deleteConnection,
   deleteQuery,

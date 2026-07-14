@@ -59,4 +59,74 @@ function buildSpecialAskUrl(baseUrl, { conditions = [], printouts = [], paramete
   return `${baseUrl}?title=Special:Ask&${queryString.replace(/%20/g, '+')}`;
 }
 
-export { buildSpecialAskUrl };
+const ASK_WRAPPER_RE = /^\{\{\s*#ask\s*:([\s\S]*)\}\}$/i;
+const CONDITION_LINE_RE = /^\[\[(.+?)::(.+)\]\]$/;
+const PRINTOUT_LINE_RE = /^\|\?(.+)$/;
+const PARAMETER_LINE_RE = /^\|([^|=]+)=(.*)$/;
+
+/**
+ * Parses a query written close to its natural {{#ask: ... }} wikitext
+ * shape into the structured {conditions, printouts, parameters} shape
+ * buildSpecialAskUrl expects - either the full transclusion or just
+ * its inner content may be pasted, matched case-insensitively.
+ *
+ * Each non-empty trimmed line is classified independently by its own
+ * start, never by splitting the whole blob on "|" - so a condition's
+ * own bracket content is never touched, sidestepping the need to
+ * handle any of SMW's own pipe-using syntax (OR-conditions, display
+ * text) inside a condition. Conditions are still only ever a plain
+ * "property::value" equality pair, though (the same ceiling
+ * buildSpecialAskUrl's own structured input already has) - not
+ * arbitrary bracket syntax, and not spread across multiple lines.
+ * @param {string} text
+ * @returns {{conditions: Array<{property: string, value: string}>, printouts: string[], parameters: Array<{key: string, value: string}>}}
+ * @throws {Error} If a non-empty line matches none of the three known
+ *   shapes - surfaces a typo immediately rather than silently building
+ *   a wrong query.
+ */
+function parseAskQuery(text) {
+  const wrapperMatch = ASK_WRAPPER_RE.exec((text || '').trim());
+  const body = wrapperMatch ? wrapperMatch[1] : text || '';
+
+  const conditions = [];
+  const printouts = [];
+  const parameters = [];
+
+  body
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => line)
+    .forEach((line) => {
+      const conditionMatch = CONDITION_LINE_RE.exec(line);
+      if (conditionMatch) {
+        conditions.push({ property: conditionMatch[1].trim(), value: conditionMatch[2].trim() });
+        return;
+      }
+      const printoutMatch = PRINTOUT_LINE_RE.exec(line);
+      if (printoutMatch) {
+        printouts.push(printoutMatch[1].trim());
+        return;
+      }
+      const parameterMatch = PARAMETER_LINE_RE.exec(line);
+      if (parameterMatch) {
+        parameters.push({ key: parameterMatch[1].trim(), value: parameterMatch[2].trim() });
+        return;
+      }
+      throw new Error(`Unrecognized line in Ask query: "${line}"`);
+    });
+
+  return { conditions, printouts, parameters };
+}
+
+/**
+ * Convenience combining parseAskQuery and buildSpecialAskUrl - what
+ * buildJob.js and the sidebar's Preview URL button actually call.
+ * @param {string} baseUrl See buildSpecialAskUrl.
+ * @param {string} askQueryText See parseAskQuery.
+ * @returns {string} The full Special:Ask URL.
+ */
+function buildSpecialAskUrlFromQuery(baseUrl, askQueryText) {
+  return buildSpecialAskUrl(baseUrl, parseAskQuery(askQueryText));
+}
+
+export { buildSpecialAskUrl, buildSpecialAskUrlFromQuery, parseAskQuery };

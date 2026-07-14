@@ -2,7 +2,7 @@ import { exportSecret } from './api/auth/secretSharing.js';
 import { ApiService } from './api_service.js';
 import { listConnections as listConnectionConfigs } from './connections/connectionStore.js';
 import { parseExportBlob, wrapExport } from './exportFormat.js';
-import { buildSpecialAskUrl } from './queries/buildAskUrl.js';
+import { buildSpecialAskUrl, buildSpecialAskUrlFromQuery } from './queries/buildAskUrl.js';
 import { buildJob } from './queries/buildJob.js';
 import { deleteQuery, listQueries as listQueryConfigs, saveQuery } from './queries/queryStore.js';
 import { resolveQueryDestination } from './queries/resolveDestination.js';
@@ -150,6 +150,7 @@ function importQuery(blob, passphrase, stores) {
 
 export {
   buildSpecialAskUrl,
+  buildSpecialAskUrlFromQuery,
   deleteQuery,
   exportQuery,
   importQuery,

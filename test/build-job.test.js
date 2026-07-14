@@ -316,9 +316,7 @@ describe('buildJob', () => {
         id: 'query-smw-1',
         connectionId: 'conn-1',
         smwEndpoint: 'https://example.org/w/index.php',
-        smwConditions: [{ property: 'Book type', value: 'Adventure Path issue' }],
-        smwPrintouts: ['Name'],
-        smwParameters: [{ key: 'limit', value: '500' }],
+        smwAskQuery: '[[Book type::Adventure Path issue]]\n|?Name\n|limit=500',
         responseFormat: 'smw-ask',
         // JSON/CSV-only fields present on the query config but should
         // be completely ignored for an smw-ask job, not error.
@@ -344,6 +342,7 @@ describe('buildJob', () => {
         id: 'query-smw-2',
         connectionId: 'conn-1',
         smwEndpoint: 'https://example.org/w/index.php',
+        smwAskQuery: '[[Category::Foo]]',
         method: 'POST',
         payload: 'ignored',
         responseFormat: 'smw-ask',
@@ -358,7 +357,7 @@ describe('buildJob', () => {
       expect(built.body).toBeNull();
     });
 
-    it('defaults conditions/printouts/parameters to empty when absent, still building a valid endpoint', () => {
+    it('defaults to an empty Ask query when smwAskQuery is absent, still building a valid endpoint', () => {
       const query = {
         id: 'query-smw-3',
         connectionId: 'conn-1',
@@ -373,6 +372,20 @@ describe('buildJob', () => {
       expect(job.client.baseEndpoint).toBe(
         'https://example.org/w/index.php?title=Special:Ask&q=&p=format%3Dcsv%2Fheaders%3Dshow&po='
       );
+    });
+
+    it('throws a clear error when smwAskQuery has an unrecognized line', () => {
+      const query = {
+        id: 'query-smw-5',
+        connectionId: 'conn-1',
+        smwEndpoint: 'https://example.org/w/index.php',
+        smwAskQuery: 'not a valid ask query line',
+        responseFormat: 'smw-ask',
+        destination: 'Dest',
+      };
+      const connection = { id: 'conn-1', authType: 'none' };
+
+      expect(() => buildJob(query, connection, stores)).toThrow(/Unrecognized line in Ask query/);
     });
 
     it("the smw-ask job's transform unwraps ImportCsvClient's single-page result", () => {

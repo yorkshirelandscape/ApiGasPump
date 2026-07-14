@@ -1,7 +1,7 @@
 import { ImportCsvClient } from '../api/ImportCsvClient.js';
 import { ImportJsonClient } from '../api/ImportJsonClient.js';
 import { buildAuth } from '../connections/buildAuth.js';
-import { buildSpecialAskUrl } from './buildAskUrl.js';
+import { buildSpecialAskUrlFromQuery } from './buildAskUrl.js';
 
 // A variable's value is stored exactly as typed (a raw string), so
 // editing a query always shows back exactly what was typed - this
@@ -66,14 +66,14 @@ function buildCsvJob(query, endpoint, method, body, auth) {
  * none of the ImportJSON-specific fields apply, since CSV responses
  * are already flat/tabular with no envelope to navigate or flatten.
  * query.responseFormat === 'smw-ask' also uses ImportCsvClient, but
- * computes its endpoint fresh on every call from structured
- * conditions/printouts/parameters via buildSpecialAskUrl (see that
+ * computes its endpoint fresh on every call from a free-text Ask query
+ * (query.smwAskQuery, parsed by buildSpecialAskUrlFromQuery - see that
  * file's own doc comment) rather than reading query.endpoint directly
  * - always a GET with no body, so Method/Payload never apply here.
  * Every other query - responseFormat undefined/'json', true of every
  * query saved before this option existed - keeps today's ImportJsonClient
  * path unchanged.
- * @param {{id: string, connectionId: string, endpoint: string, method?: string, payload?: string, responseFormat?: string, smwEndpoint?: string, smwConditions?: Array<{property: string, value: string}>, smwPrintouts?: string[], smwParameters?: Array<{key: string, value: string}>, variables?: Array<{name: string, value: string}>, importJsonQuery?: string, importJsonOptions?: string[], responseRootPath?: string, expandArraysAsColumns?: boolean, paginationPageInfoPath?: string, paginationCursorVariable?: string, destination: string}} query
+ * @param {{id: string, connectionId: string, endpoint: string, method?: string, payload?: string, responseFormat?: string, smwEndpoint?: string, smwAskQuery?: string, variables?: Array<{name: string, value: string}>, importJsonQuery?: string, importJsonOptions?: string[], responseRootPath?: string, expandArraysAsColumns?: boolean, paginationPageInfoPath?: string, paginationCursorVariable?: string, destination: string}} query
  * @param {object} connection The connection config query.connectionId refers to.
  * @param {{user: GoogleAppsScript.Properties.Properties, script: GoogleAppsScript.Properties.Properties}} stores
  * @returns {{id: string, name: string, client: ImportJsonClient|ImportCsvClient, queryDef: object, transform: Function, destination: string}}
@@ -86,11 +86,7 @@ function buildJob(query, connection, stores) {
   }
 
   if (query.responseFormat === 'smw-ask') {
-    const endpoint = buildSpecialAskUrl(query.smwEndpoint, {
-      conditions: query.smwConditions || [],
-      printouts: query.smwPrintouts || [],
-      parameters: query.smwParameters || [],
-    });
+    const endpoint = buildSpecialAskUrlFromQuery(query.smwEndpoint, query.smwAskQuery || '');
     return buildCsvJob(query, endpoint, 'GET', null, auth);
   }
 

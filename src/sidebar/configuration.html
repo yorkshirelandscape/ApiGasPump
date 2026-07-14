@@ -152,33 +152,28 @@
         font-size: 14px;
       }
       .header-row,
-      .variable-row,
-      .smw-row {
+      .variable-row {
         display: flex;
         align-items: center;
         gap: 4px;
         margin-top: 4px;
       }
       .header-row input,
-      .variable-row input,
-      .smw-row input {
+      .variable-row input {
         width: auto;
         min-width: 0;
         margin-top: 0;
       }
       .header-row-name,
-      .variable-row-name,
-      .smw-row-key {
+      .variable-row-name {
         flex: 0 1 35%;
       }
       .header-row-value,
-      .variable-row-value,
-      .smw-row-value {
+      .variable-row-value {
         flex: 1 1 auto;
       }
       .header-row button,
-      .variable-row button,
-      .smw-row button {
+      .variable-row button {
         flex: none;
       }
       .checkbox-label {
@@ -375,36 +370,16 @@
               >Wiki index.php URL <span class="required-marker">*</span
               ><input id="query-smwEndpoint" type="text" placeholder="https://yourwiki.example.com/w/index.php"
             /></label>
-            <div class="options-group">
-              Conditions <span class="required-marker">*</span>
-              <button
-                type="button"
-                class="hint-toggle"
-                title="Each row becomes [[Property::Value]] - a plain equality condition, not arbitrary bracket syntax (no OR-conditions, ranges, or bare categories)."
-              >
-                ?</button
-              >
-              <div id="query-smwConditionRows"></div>
-              <button id="query-addSmwConditionButton" type="button">Add condition</button>
-            </div>
             <label
-              >Printouts
-              <button type="button" class="hint-toggle" title="One property name per line, without the leading ?.">
-                ?</button
-              ><textarea id="query-smwPrintouts"></textarea
-            ></label>
-            <div class="options-group">
-              Parameters
+              >Ask query <span class="required-marker">*</span>
               <button
                 type="button"
                 class="hint-toggle"
-                title="Other Special:Ask parameters (sort, order, eq, limit, offset, mainlabel, ...). format and headers are always forced to csv/show regardless of what's set here, since this scaffold only works with CSV output."
+                title="Paste it close to its natural {{#ask: ... }} wikitext shape (the wrapper is optional) - one clause per line: [[Property::Value]] conditions, |?Property printouts, |key=value parameters. format and headers are always forced to csv/show regardless of what's set here, since this scaffold only works with CSV output."
               >
                 ?</button
-              >
-              <div id="query-smwParameterRows"></div>
-              <button id="query-addSmwParameterButton" type="button">Add parameter</button>
-            </div>
+              ><textarea id="query-smwAskQuery"></textarea
+            ></label>
             <div>
               <button id="query-smwPreviewButton" type="button">Preview URL</button>
               <div id="query-smwPreviewResult" class="field-note"></div>
@@ -1110,98 +1085,14 @@
         byId('query-variableRows').innerHTML = '';
       }
 
-      // Shared by the smw-ask Conditions and Parameters rows below -
-      // both are plain key/value pairs, structurally identical to the
-      // Variables row above, just feeding different persisted shapes
-      // ({property, value} vs {key, value}) and different containers.
-      function addKeyValueRow(containerId, keyPlaceholder, valuePlaceholder, key, value) {
-        var row = document.createElement('div');
-        row.className = 'smw-row';
-        row.innerHTML =
-          '<input type="text" class="smw-row-key" placeholder="' +
-          keyPlaceholder +
-          '" />' +
-          '<input type="text" class="smw-row-value" placeholder="' +
-          valuePlaceholder +
-          '" />' +
-          '<button type="button">✕</button>';
-        row.querySelector('.smw-row-key').value = key || '';
-        row.querySelector('.smw-row-value').value = value || '';
-        row.querySelector('button').addEventListener('click', function () {
-          row.remove();
-        });
-        byId(containerId).appendChild(row);
-      }
-
-      function collectKeyValueRows(containerId) {
-        return Array.prototype.slice
-          .call(byId(containerId).querySelectorAll('.smw-row'))
-          .map(function (row) {
-            return {
-              key: row.querySelector('.smw-row-key').value.trim(),
-              value: row.querySelector('.smw-row-value').value,
-            };
-          })
-          .filter(function (row) {
-            return row.key;
-          });
-      }
-
-      function addSmwConditionRow(condition) {
-        addKeyValueRow(
-          'query-smwConditionRows',
-          'Property',
-          'Value',
-          condition && condition.property,
-          condition && condition.value
-        );
-      }
-
-      function resetSmwConditionRows() {
-        byId('query-smwConditionRows').innerHTML = '';
-      }
-
-      function collectSmwConditions() {
-        return collectKeyValueRows('query-smwConditionRows').map(function (row) {
-          return { property: row.key, value: row.value };
-        });
-      }
-
-      function addSmwParameterRow(parameter) {
-        addKeyValueRow(
-          'query-smwParameterRows',
-          'Key',
-          'Value',
-          parameter && parameter.key,
-          parameter && parameter.value
-        );
-      }
-
-      function resetSmwParameterRows() {
-        byId('query-smwParameterRows').innerHTML = '';
-      }
-
-      function collectSmwParameters() {
-        return collectKeyValueRows('query-smwParameterRows');
-      }
-
-      function collectSmwPrintouts() {
-        return byId('query-smwPrintouts')
-          .value.split('\n')
-          .map(function (line) {
-            return line.trim();
-          })
-          .filter(function (line) {
-            return line;
-          });
-      }
-
-      // Calls the same buildSpecialAskUrl function buildJob.js uses
-      // server-side, just to show the result rather than build a job
-      // with it - lets the user verify the constructed URL before ever
-      // saving or running the query.
+      // Calls the same buildSpecialAskUrlFromQuery function
+      // buildJob.js uses server-side, just to show the result (or a
+      // parse error) rather than build a job with it - lets the user
+      // verify the constructed URL before ever saving or running the
+      // query.
       function previewSmwAskUrlClicked() {
         var baseUrl = byId('query-smwEndpoint').value.trim();
+        var askQuery = byId('query-smwAskQuery').value;
         byId('query-smwPreviewResult').textContent = 'Building preview…';
         google.script.run
           .withSuccessHandler(function (url) {
@@ -1210,11 +1101,7 @@
           .withFailureHandler(function (error) {
             byId('query-smwPreviewResult').textContent = 'Preview failed: ' + (error.message || error);
           })
-          .buildSpecialAskUrl(baseUrl, {
-            conditions: collectSmwConditions(),
-            printouts: collectSmwPrintouts(),
-            parameters: collectSmwParameters(),
-          });
+          .buildSpecialAskUrlFromQuery(baseUrl, askQuery);
       }
 
       // GraphQL-specific fields (response root path, pagination) are
@@ -1273,9 +1160,7 @@
           byId('query-opt-' + key).checked = false;
         });
         byId('query-smwEndpoint').value = '';
-        resetSmwConditionRows();
-        byId('query-smwPrintouts').value = '';
-        resetSmwParameterRows();
+        byId('query-smwAskQuery').value = '';
         byId('query-smwPreviewResult').textContent = '';
         byId('query-destination').value = '';
         byId('query-formError').textContent = '';
@@ -1296,14 +1181,13 @@
         // exactly what's actually stored, not this default, so it's set
         // here rather than in resetQueryForm (shared by both paths).
         byId('query-opt-rawHeaders').checked = true;
-        // Sensible starting point for a new smw-ask query - format/
-        // headers are forced by buildSpecialAskUrl regardless, but
-        // showing them here (rather than nothing) makes it obvious
-        // they're part of the request. mainlabel is genuinely just a
-        // suggestion - buildSpecialAskUrl never touches it.
-        addSmwParameterRow({ key: 'format', value: 'csv' });
-        addSmwParameterRow({ key: 'headers', value: 'show' });
-        addSmwParameterRow({ key: 'mainlabel', value: 'page' });
+        // Sensible starting skeleton for a new smw-ask query -
+        // format/headers are forced by buildSpecialAskUrlFromQuery
+        // regardless of what's here, but showing them (rather than an
+        // empty textarea) makes it obvious they're part of the
+        // request. mainlabel is genuinely just a suggestion - never
+        // forced.
+        byId('query-smwAskQuery').value = '|format=csv\n|headers=show\n|mainlabel=page';
         byId('query-formLegend').textContent = 'Add query';
         byId('query-form').style.display = 'block';
       }
@@ -1339,9 +1223,7 @@
           }
         });
         byId('query-smwEndpoint').value = query.smwEndpoint || '';
-        (query.smwConditions || []).forEach(addSmwConditionRow);
-        byId('query-smwPrintouts').value = (query.smwPrintouts || []).join('\n');
-        (query.smwParameters || []).forEach(addSmwParameterRow);
+        byId('query-smwAskQuery').value = query.smwAskQuery || '';
         byId('query-destination').value = query.destination || '';
         editingQueryOriginalDestination = query.destination || null;
         byId('query-form').style.display = 'block';
@@ -1380,9 +1262,7 @@
             return byId('query-opt-' + key).checked;
           }),
           smwEndpoint: byId('query-smwEndpoint').value.trim(),
-          smwConditions: collectSmwConditions(),
-          smwPrintouts: collectSmwPrintouts(),
-          smwParameters: collectSmwParameters(),
+          smwAskQuery: byId('query-smwAskQuery').value,
         };
         if (editingQueryId) {
           config.id = editingQueryId;
@@ -1397,8 +1277,8 @@
             byId('query-formError').textContent = 'Wiki index.php URL is required.';
             return;
           }
-          if (config.smwConditions.length === 0) {
-            byId('query-formError').textContent = 'At least one condition is required.';
+          if (!config.smwAskQuery.trim()) {
+            byId('query-formError').textContent = 'Ask query is required.';
             return;
           }
         }
@@ -1673,12 +1553,6 @@
       byId('query-responseFormat').addEventListener('change', onResponseFormatChanged);
       byId('query-addVariableButton').addEventListener('click', function () {
         addVariableRow();
-      });
-      byId('query-addSmwConditionButton').addEventListener('click', function () {
-        addSmwConditionRow();
-      });
-      byId('query-addSmwParameterButton').addEventListener('click', function () {
-        addSmwParameterRow();
       });
       byId('query-smwPreviewButton').addEventListener('click', previewSmwAskUrlClicked);
 

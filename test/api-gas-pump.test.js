@@ -73,6 +73,14 @@ describe('createApiGasPump', () => {
     );
   });
 
+  it('exposes buildSpecialAskUrlFromQuery as a direct passthrough (parses a free-text Ask query first)', () => {
+    const url = pump.buildSpecialAskUrlFromQuery('https://wiki.example.com/w/index.php', '[[Category::Foo]]\n|?Name');
+
+    expect(url).toBe(
+      'https://wiki.example.com/w/index.php?title=Special:Ask&q=%5B%5BCategory%3A%3AFoo%5D%5D&p=format%3Dcsv%2Fheaders%3Dshow&po=%3FName%0A'
+    );
+  });
+
   it('binds stores into showStatusDialog too, so it can list connections/queries live', () => {
     pump.showStatusDialog();
 
