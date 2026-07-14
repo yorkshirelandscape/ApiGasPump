@@ -31,6 +31,8 @@ import {
 } from './server/menu.js';
 import {
   deleteQuery,
+  exportQuery,
+  importQuery,
   listConnectionsForPicker,
   listQueries,
   runAllQueries,
@@ -46,11 +48,13 @@ export {
   deleteQuery,
   exportConfiguration,
   exportConnection,
+  exportQuery,
   getConnectionAuthorizationUrl,
   getConnectionIdByName,
   getOAuth2CallbackUri,
   importConfiguration,
   importConnection,
+  importQuery,
   listConnections,
   listConnectionsForPicker,
   listQueries,

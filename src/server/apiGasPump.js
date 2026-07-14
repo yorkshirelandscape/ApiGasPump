@@ -29,6 +29,8 @@ import {
 } from './menu.js';
 import {
   deleteQuery,
+  exportQuery,
+  importQuery,
   listConnectionsForPicker,
   listQueries,
   runAllQueries,
@@ -74,6 +76,8 @@ function createApiGasPump(scriptProperties, userProperties, scriptId) {
     runQuery: (id) => runQuery(id, stores, scriptId),
     runAllQueries: () => runAllQueries(stores, scriptId),
     listConnectionsForPicker: () => listConnectionsForPicker(stores),
+    exportQuery: (id, passphrase) => exportQuery(id, passphrase, stores),
+    importQuery: (blob, passphrase) => importQuery(blob, passphrase, stores),
 
     // Misc
     onOpen: () => onOpen(stores),

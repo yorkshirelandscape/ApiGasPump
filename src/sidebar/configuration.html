@@ -242,8 +242,9 @@
       </div>
       <div class="action-bar">
         <button id="conn-addButton" type="button" style="display: none">Add connection</button>
-        <button id="conn-importButton" type="button" style="display: none">Import connection...</button>
+        <button id="conn-importButton" type="button" style="display: none">Import</button>
         <button id="query-addButton" type="button">Add query</button>
+        <button id="query-importButton" type="button">Import</button>
         <button id="query-runAllButton" type="button">Run all</button>
         <button id="refreshButton" type="button">Refresh</button>
       </div>
@@ -488,6 +489,7 @@
         byId('conn-addButton').style.display = isConnections ? '' : 'none';
         byId('conn-importButton').style.display = isConnections ? '' : 'none';
         byId('query-addButton').style.display = isConnections ? 'none' : '';
+        byId('query-importButton').style.display = isConnections ? 'none' : '';
         byId('query-runAllButton').style.display = isConnections ? 'none' : '';
         if (isConnections) {
           refreshConnections();
@@ -976,6 +978,7 @@
             '<button data-action="run">Run</button>' +
             '<button data-action="edit">Edit</button>' +
             '<button data-action="delete">Delete</button>' +
+            '<button data-action="export">Export</button>' +
             '<span class="status-icon"></span>' +
             '</div>';
 
@@ -995,6 +998,9 @@
           });
           div.querySelector('[data-action="delete"]').addEventListener('click', function () {
             deleteQueryClicked(query);
+          });
+          div.querySelector('[data-action="export"]').addEventListener('click', function () {
+            exportQueryClicked(query.id);
           });
 
           container.appendChild(div);
@@ -1192,6 +1198,45 @@
           .deleteQuery(query.id);
       }
 
+      function exportQueryClicked(id) {
+        var passphrase = window.prompt(
+          "Choose a passphrase. Tell your teammate what it is separately (e.g. out loud) - don't send it alongside the exported blob."
+        );
+        if (!passphrase) {
+          return;
+        }
+        google.script.run
+          .withSuccessHandler(showExportResult)
+          .withFailureHandler(function (error) {
+            window.alert('Could not export query: ' + (error.message || error));
+          })
+          .exportQuery(id, passphrase);
+      }
+
+      // Not tied to any particular row - the blob carries its own id,
+      // same as importConnectionClicked. Independent of any connection
+      // - a query imported before its connection exists just needs its
+      // Connection re-picked in the edit form once one does.
+      function importQueryClicked() {
+        var blob = window.prompt('Paste the exported query blob:');
+        if (!blob) {
+          return;
+        }
+        var passphrase = window.prompt('Enter the passphrase whoever exported it gave you:');
+        if (!passphrase) {
+          return;
+        }
+        google.script.run
+          .withSuccessHandler(function (saved) {
+            window.alert('Query "' + (saved.name || '(unnamed query)') + '" imported.');
+            loadQueries();
+          })
+          .withFailureHandler(function (error) {
+            window.alert('Could not import query: ' + (error.message || error));
+          })
+          .importQuery(blob, passphrase);
+      }
+
       // Success is reported via the spreadsheet's own toast notification
       // (ApiService.runJob calls SpreadsheetApp.toast()), not a modal
       // alert here - only failures need surfacing in the sidebar itself.
@@ -1353,6 +1398,7 @@
       });
 
       byId('query-addButton').addEventListener('click', startAddQuery);
+      byId('query-importButton').addEventListener('click', importQueryClicked);
       byId('query-runAllButton').addEventListener('click', runAllClicked);
       byId('query-saveButton').addEventListener('click', saveQueryClicked);
       byId('query-cancelButton').addEventListener('click', cancelQueryForm);

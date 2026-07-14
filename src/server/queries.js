@@ -1,5 +1,7 @@
+import { exportSecret } from './api/auth/secretSharing.js';
 import { ApiService } from './api_service.js';
 import { listConnections as listConnectionConfigs } from './connections/connectionStore.js';
+import { parseExportBlob, wrapExport } from './exportFormat.js';
 import { buildJob } from './queries/buildJob.js';
 import { deleteQuery, listQueries as listQueryConfigs, saveQuery } from './queries/queryStore.js';
 
@@ -105,4 +107,53 @@ function runAllQueries(stores, scriptId) {
   });
 }
 
-export { deleteQuery, listConnectionsForPicker, listQueries, runAllQueries, runQuery, saveQuery, setQueryOrigin };
+/**
+ * Exports a query as one passphrase-protected blob, independent of any
+ * connection - the recipient's own Connection picker (or a matching
+ * connectionId already present locally) resolves what it runs against
+ * after import; nothing here validates or bundles the referenced
+ * connection. lastRunAt is stripped (a derived/runtime field,
+ * meaningless in an exported copy - configExport.js's
+ * exportConfiguration does the same for every query it exports).
+ * @param {string} id
+ * @param {string} passphrase
+ * @param {{user: GoogleAppsScript.Properties.Properties, script: GoogleAppsScript.Properties.Properties}} stores
+ * @returns {string} The exported blob.
+ */
+function exportQuery(id, passphrase, stores) {
+  const { lastRunAt, ...query } = findQuery(id, stores);
+  return exportSecret(JSON.stringify(wrapExport('query', { query })), passphrase);
+}
+
+/**
+ * Imports a blob produced by exportQuery(). Creates a new query, or
+ * overwrites the existing one in place if its id matches (saveQuery's
+ * own upsert-by-id behavior - the id is preserved on export
+ * specifically so re-importing an updated copy of the same query
+ * updates it rather than duplicating it - same design as
+ * importConnection). Doesn't validate connectionId against what's
+ * locally configured - a query pointing at a connection that doesn't
+ * exist yet saves fine and just fails at run time (same as any query
+ * hand-edited to reference a bad id); re-point it via the Connection
+ * picker if needed.
+ * @param {string} blob
+ * @param {string} passphrase
+ * @param {{user: GoogleAppsScript.Properties.Properties, script: GoogleAppsScript.Properties.Properties}} stores
+ * @returns {object} The saved query.
+ */
+function importQuery(blob, passphrase, stores) {
+  const { query } = parseExportBlob(blob, passphrase, 'query');
+  return saveQuery(query, stores);
+}
+
+export {
+  deleteQuery,
+  exportQuery,
+  importQuery,
+  listConnectionsForPicker,
+  listQueries,
+  runAllQueries,
+  runQuery,
+  saveQuery,
+  setQueryOrigin,
+};
