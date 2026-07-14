@@ -1265,6 +1265,15 @@
         }
       });
 
+      // Queries/Connections first - that's the content the user actually
+      // came here for. The OAuth2 callback URL below is lower priority
+      // (only needed once someone's adding an OAuth2 connection), so it
+      // goes second even though it's a trivial string build server-side
+      // with no real work to do - google.script.run's fixed per-call
+      // round-trip overhead dominates either way, so call order alone
+      // determines which finishes (and visibly updates) first.
+      openDefaultTab();
+
       // Deterministic from this script's own id - fetch once, on open,
       // regardless of whether an OAuth2 connection is even being added
       // yet, since the callback URL is needed before the user even has
@@ -1284,8 +1293,6 @@
           );
         })
         .getOAuth2CallbackUri();
-
-      openDefaultTab();
     </script>
   </body>
 </html>
