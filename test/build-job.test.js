@@ -1,3 +1,4 @@
+import { ImportCsvClient } from '../src/server/api/ImportCsvClient.js';
 import { ImportJsonClient } from '../src/server/api/ImportJsonClient.js';
 import { buildJob } from '../src/server/queries/buildJob.js';
 import { installGasStubs, makeStores } from './gas-stubs.js';
@@ -222,5 +223,90 @@ describe('buildJob', () => {
 
     expect(job.transform(pages)).toEqual([['id'], [1]]);
     expect(importJson.parseJSONObject).toHaveBeenCalled();
+  });
+
+  describe('responseFormat: csv', () => {
+    it('builds a job whose client is an ImportCsvClient bound to the query endpoint and connection auth', () => {
+      const query = {
+        id: 'query-csv-1',
+        connectionId: 'conn-1',
+        endpoint: 'https://example.com/w/index.php',
+        responseFormat: 'csv',
+        // JSON-only fields present on the query config but should be
+        // completely ignored for a csv job, not error.
+        importJsonQuery: '/data',
+        responseRootPath: 'results',
+        expandArraysAsColumns: true,
+        paginationPageInfoPath: 'pageInfo',
+        paginationCursorVariable: 'after',
+        variables: [{ name: 'x', value: '1' }],
+        destination: 'MyDest',
+      };
+      const connection = { id: 'conn-1', authType: 'none' };
+
+      const job = buildJob(query, connection, stores);
+
+      expect(job.id).toBe('query-csv-1');
+      expect(job.destination).toBe('MyDest');
+      expect(job.client).toBeInstanceOf(ImportCsvClient);
+      expect(job.client.baseEndpoint).toBe('https://example.com/w/index.php');
+    });
+
+    it("the csv job's queryDef.buildRequest passes only method/payload through, defaulting method to GET", () => {
+      const query = {
+        id: 'query-csv-2',
+        connectionId: 'conn-1',
+        endpoint: 'https://example.com/w/index.php',
+        responseFormat: 'csv',
+        destination: 'Dest',
+      };
+      const connection = { id: 'conn-1', authType: 'none' };
+
+      const job = buildJob(query, connection, stores);
+      const built = job.queryDef.buildRequest();
+
+      expect(job.queryDef.method).toBe('GET');
+      expect(built).toEqual({ body: null });
+    });
+
+    it('threads payload through as the csv body untouched (no GraphQL variables envelope)', () => {
+      const query = {
+        id: 'query-csv-3',
+        connectionId: 'conn-1',
+        endpoint: 'https://example.com/w/index.php',
+        method: 'POST',
+        responseFormat: 'csv',
+        payload: 'q=some+query',
+        destination: 'Dest',
+      };
+      const connection = { id: 'conn-1', authType: 'none' };
+
+      const job = buildJob(query, connection, stores);
+      const built = job.queryDef.buildRequest();
+
+      expect(job.queryDef.method).toBe('POST');
+      expect(built.body).toBe('q=some+query');
+    });
+
+    it("the csv job's transform unwraps ImportCsvClient's single-page result", () => {
+      const stubs = installGasStubs({ urlFetchResponses: [{ text: 'a,b\n1,2\n' }] });
+      const csvStores = makeStores(stubs);
+      const query = {
+        id: 'query-csv-4',
+        connectionId: 'conn-1',
+        endpoint: 'https://example.com/w/index.php',
+        responseFormat: 'csv',
+        destination: 'Dest',
+      };
+      const connection = { id: 'conn-1', authType: 'none' };
+
+      const job = buildJob(query, connection, csvStores);
+      const pages = job.client.run(job.queryDef, {});
+
+      expect(job.transform(pages)).toEqual([
+        ['a', 'b'],
+        ['1', '2'],
+      ]);
+    });
   });
 });

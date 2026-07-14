@@ -1,3 +1,4 @@
+import { ImportCsvClient } from '../api/ImportCsvClient.js';
 import { ImportJsonClient } from '../api/ImportJsonClient.js';
 import { buildAuth } from '../connections/buildAuth.js';
 
@@ -39,13 +40,39 @@ function buildBody(query) {
 /**
  * Turns a persisted query config plus its resolved connection into a
  * live job object ApiService.runJob/runJobs already knows how to run.
- * @param {{id: string, connectionId: string, endpoint: string, method?: string, payload?: string, variables?: Array<{name: string, value: string}>, importJsonQuery?: string, importJsonOptions?: string[], responseRootPath?: string, expandArraysAsColumns?: boolean, paginationPageInfoPath?: string, paginationCursorVariable?: string, destination: string}} query
+ * query.responseFormat === 'csv' (e.g. Semantic MediaWiki's Special:Ask
+ * with format=csv) picks ImportCsvClient with a minimal queryDef -
+ * none of the ImportJSON-specific fields apply, since CSV responses
+ * are already flat/tabular with no envelope to navigate or flatten.
+ * Every other query - responseFormat undefined/'json', true of every
+ * query saved before this option existed - keeps today's ImportJsonClient
+ * path unchanged.
+ * @param {{id: string, connectionId: string, endpoint: string, method?: string, payload?: string, responseFormat?: string, variables?: Array<{name: string, value: string}>, importJsonQuery?: string, importJsonOptions?: string[], responseRootPath?: string, expandArraysAsColumns?: boolean, paginationPageInfoPath?: string, paginationCursorVariable?: string, destination: string}} query
  * @param {object} connection The connection config query.connectionId refers to.
  * @param {{user: GoogleAppsScript.Properties.Properties, script: GoogleAppsScript.Properties.Properties}} stores
- * @returns {{id: string, name: string, client: ImportJsonClient, queryDef: object, transform: Function, destination: string}}
+ * @returns {{id: string, name: string, client: ImportJsonClient|ImportCsvClient, queryDef: object, transform: Function, destination: string}}
  */
 function buildJob(query, connection, stores) {
   const auth = buildAuth(connection, stores);
+
+  if (query.responseFormat === 'csv') {
+    return {
+      id: query.id,
+      name: query.name,
+      client: new ImportCsvClient({ id: query.id, baseEndpoint: query.endpoint, auth }),
+      queryDef: {
+        id: query.id,
+        method: query.method || 'GET',
+        buildRequest: () => ({ body: query.payload || null }),
+      },
+      // ImportCsvClient.run() also returns its single combined table
+      // wrapped in a single-element array, same convention as
+      // ImportJsonClient - this transform works unchanged either way.
+      transform: (pages) => pages[0],
+      destination: query.destination,
+    };
+  }
+
   const client = new ImportJsonClient({ id: query.id, baseEndpoint: query.endpoint, auth });
 
   return {

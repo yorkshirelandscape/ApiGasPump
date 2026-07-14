@@ -325,10 +325,17 @@
             <select id="query-connectionId"></select>
           </label>
           <label>
-            API style
-            <select id="query-apiStyle">
-              <option value="rest">Simple / REST</option>
-              <option value="graphql">GraphQL</option>
+            Response format
+            <button
+              type="button"
+              class="hint-toggle"
+              title="CSV: for APIs that hand back CSV directly (e.g. Semantic MediaWiki's Special:Ask with format=csv) - the response is used as-is, one row per line, no flattening options apply."
+            >
+              ?</button
+            >
+            <select id="query-responseFormat">
+              <option value="json">JSON</option>
+              <option value="csv">CSV</option>
             </select>
           </label>
           <label
@@ -355,80 +362,91 @@
               ?</button
             ><textarea id="query-payload"></textarea>
           </label>
-          <label class="checkbox-label"
-            ><input type="checkbox" id="query-expandArraysAsColumns" />Expand nested arrays as columns
-            <button
-              type="button"
-              class="hint-toggle"
-              title="One row per record; a record's own array fields (e.g. players) become numbered columns instead of extra rows."
-            >
-              ?</button
-            ></label
-          >
-          <div class="graphql-fields" id="query-graphqlFields">
-            <div class="options-group">
-              Variables
+          <div id="query-jsonFields">
+            <label>
+              API style
+              <select id="query-apiStyle">
+                <option value="rest">Simple / REST</option>
+                <option value="graphql">GraphQL</option>
+              </select>
+            </label>
+            <label class="checkbox-label"
+              ><input type="checkbox" id="query-expandArraysAsColumns" />Expand nested arrays as columns
               <button
                 type="button"
                 class="hint-toggle"
-                title="Numbers/true/false/null/{...} are used as their real type; anything else is used as plain text."
+                title="One row per record; a record's own array fields (e.g. players) become numbered columns instead of extra rows."
               >
                 ?</button
-              >
-              <div id="query-variableRows"></div>
-              <button id="query-addVariableButton" type="button">Add variable</button>
+              ></label
+            >
+            <div class="graphql-fields" id="query-graphqlFields">
+              <div class="options-group">
+                Variables
+                <button
+                  type="button"
+                  class="hint-toggle"
+                  title="Numbers/true/false/null/{...} are used as their real type; anything else is used as plain text."
+                >
+                  ?</button
+                >
+                <div id="query-variableRows"></div>
+                <button id="query-addVariableButton" type="button">Add variable</button>
+              </div>
+              <label
+                >Response root path
+                <button
+                  type="button"
+                  class="hint-toggle"
+                  title="Navigate into the response before flattening, e.g. data/mySessions/edges."
+                >
+                  ?</button
+                ><input id="query-responseRootPath" type="text" placeholder="data/mySessions/edges"
+              /></label>
+              <label
+                >Pagination: page info path
+                <button
+                  type="button"
+                  class="hint-toggle"
+                  title="Path to a Relay-style pageInfo object with hasNextPage/endCursor, sibling to the response root path above, e.g. data/mySessions/pageInfo."
+                >
+                  ?</button
+                ><input id="query-paginationPageInfoPath" type="text" placeholder="data/mySessions/pageInfo"
+              /></label>
+              <label
+                >Pagination: cursor variable name
+                <span class="field-note">(required if page info path is set)</span>
+                <button
+                  type="button"
+                  class="hint-toggle"
+                  title="The key in the payload's &quot;variables&quot; object that receives each page's cursor."
+                >
+                  ?</button
+                ><input id="query-paginationCursorVariable" type="text" placeholder="after"
+              /></label>
             </div>
             <label
-              >Response root path
+              >ImportJSON query
               <button
                 type="button"
                 class="hint-toggle"
-                title="Navigate into the response before flattening, e.g. data/mySessions/edges."
+                title="Comma-separated paths, &quot;/&quot; for everything."
               >
                 ?</button
-              ><input id="query-responseRootPath" type="text" placeholder="data/mySessions/edges"
+              ><input id="query-importJsonQuery" type="text" placeholder="/"
             /></label>
-            <label
-              >Pagination: page info path
-              <button
-                type="button"
-                class="hint-toggle"
-                title="Path to a Relay-style pageInfo object with hasNextPage/endCursor, sibling to the response root path above, e.g. data/mySessions/pageInfo."
-              >
-                ?</button
-              ><input id="query-paginationPageInfoPath" type="text" placeholder="data/mySessions/pageInfo"
-            /></label>
-            <label
-              >Pagination: cursor variable name
-              <span class="field-note">(required if page info path is set)</span>
-              <button
-                type="button"
-                class="hint-toggle"
-                title="The key in the payload's &quot;variables&quot; object that receives each page's cursor."
-              >
-                ?</button
-              ><input id="query-paginationCursorVariable" type="text" placeholder="after"
-            /></label>
-          </div>
-          <label
-            >ImportJSON query
-            <button
-              type="button"
-              class="hint-toggle"
-              title="Comma-separated paths, &quot;/&quot; for everything."
-            >
-              ?</button
-            ><input id="query-importJsonQuery" type="text" placeholder="/"
-          /></label>
-          <div class="options-group">
-            ImportJSON options
-            <div class="grid">
-              <label><input type="checkbox" id="query-opt-noInherit" value="noInherit" />noInherit</label>
-              <label><input type="checkbox" id="query-opt-noTruncate" value="noTruncate" />noTruncate</label>
-              <label><input type="checkbox" id="query-opt-rawHeaders" value="rawHeaders" />rawHeaders</label>
-              <label><input type="checkbox" id="query-opt-noHeaders" value="noHeaders" />noHeaders</label>
-              <label><input type="checkbox" id="query-opt-allHeaders" value="allHeaders" />allHeaders</label>
-              <label><input type="checkbox" id="query-opt-debugLocation" value="debugLocation" />debugLocation</label>
+            <div class="options-group">
+              ImportJSON options
+              <div class="grid">
+                <label><input type="checkbox" id="query-opt-noInherit" value="noInherit" />noInherit</label>
+                <label><input type="checkbox" id="query-opt-noTruncate" value="noTruncate" />noTruncate</label>
+                <label><input type="checkbox" id="query-opt-rawHeaders" value="rawHeaders" />rawHeaders</label>
+                <label><input type="checkbox" id="query-opt-noHeaders" value="noHeaders" />noHeaders</label>
+                <label><input type="checkbox" id="query-opt-allHeaders" value="allHeaders" />allHeaders</label>
+                <label
+                  ><input type="checkbox" id="query-opt-debugLocation" value="debugLocation" />debugLocation</label
+                >
+              </div>
             </div>
           </div>
           <label
@@ -1049,8 +1067,24 @@
         showApiStyleFields();
       }
 
+      // Unlike apiStyle, responseFormat is a real persisted field - CSV
+      // mode hides the whole JSON/ImportJSON section wholesale, since
+      // none of it (root path navigation, array expansion, GraphQL
+      // variables, ImportJSON query/options) applies to an already-flat
+      // CSV response.
+      function showResponseFormatFields() {
+        var responseFormat = byId('query-responseFormat').value;
+        byId('query-jsonFields').style.display = responseFormat === 'csv' ? 'none' : 'block';
+      }
+
+      function onResponseFormatChanged() {
+        showResponseFormatFields();
+      }
+
       function resetQueryForm() {
         byId('query-name').value = '';
+        byId('query-responseFormat').value = 'json';
+        showResponseFormatFields();
         byId('query-apiStyle').value = 'rest';
         showApiStyleFields();
         byId('query-endpoint').value = '';
@@ -1092,6 +1126,8 @@
         resetQueryForm();
         byId('query-formLegend').textContent = 'Edit query';
         byId('query-name').value = query.name || '';
+        byId('query-responseFormat').value = query.responseFormat || 'json';
+        showResponseFormatFields();
         // Infer from whatever's actually stored, since apiStyle itself
         // isn't a persisted field - just a form-display convenience.
         byId('query-apiStyle').value =
@@ -1127,6 +1163,7 @@
         var config = {
           name: byId('query-name').value.trim(),
           connectionId: byId('query-connectionId').value,
+          responseFormat: byId('query-responseFormat').value,
           endpoint: byId('query-endpoint').value.trim(),
           method: byId('query-method').value,
           payload: byId('query-payload').value,
@@ -1403,6 +1440,7 @@
       byId('query-saveButton').addEventListener('click', saveQueryClicked);
       byId('query-cancelButton').addEventListener('click', cancelQueryForm);
       byId('query-apiStyle').addEventListener('change', onApiStyleChanged);
+      byId('query-responseFormat').addEventListener('change', onResponseFormatChanged);
       byId('query-addVariableButton').addEventListener('click', function () {
         addVariableRow();
       });
