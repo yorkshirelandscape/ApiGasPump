@@ -118,18 +118,52 @@ function createHtmlServiceStub() {
 // a different-sized range), not the same object - lets tests tell
 // apart "the range about to be cleared" from "the range about to be
 // written into" when they're not the same size (see setDataRange).
-function createRangeStub() {
+// Optional row/col/numRows/numColumns give the stub a real position and
+// size (both default to a single cell at 1,1, matching every call site
+// that predates this - see resolveQueryDestination's tests for the
+// positioned/multi-cell use).
+function createRangeStub({ row = 1, col = 1, numRows = 1, numColumns = 1 } = {}) {
   return {
     offset: jest.fn(() => createRangeStub()),
     isBlank: jest.fn(() => true),
     clear: jest.fn(),
     setValues: jest.fn(),
     setValue: jest.fn(),
+    getNumRows: jest.fn(() => numRows),
+    getNumColumns: jest.fn(() => numColumns),
+    getRow: jest.fn(() => row),
+    getColumn: jest.fn(() => col),
+    // 1-based, relative to this range's own top-left - real GAS
+    // Range.getCell semantics - so getCell(1, 1) on a multi-cell
+    // selection returns that selection's own top-left absolute cell.
+    getCell: jest.fn((r, c) => createRangeStub({ row: row + r - 1, col: col + c - 1 })),
   };
 }
 
-function createSpreadsheetAppStub() {
+/**
+ * @param {{activeRange?: {row: number, col: number, numRows?: number, numColumns?: number}, sheetNames?: Array<string>, uiAlertResponse?: 'yes'|'no'|'ok'|'cancel'}} [options]
+ *   activeRange configures what getActiveRange() returns (defaults to a
+ *   single cell at 1,1, i.e. no selection override needed for tests
+ *   that don't care). sheetNames seeds which names getSheetByName()
+ *   resolves (defaults to just 'Sheet1'). uiAlertResponse controls what
+ *   ui.alert() returns - defaults to 'ok', preserving every test
+ *   written before the Yes/No variant existed.
+ */
+function createSpreadsheetAppStub({ activeRange, sheetNames = ['Sheet1'], uiAlertResponse = 'ok' } = {}) {
   const namedRanges = new Map();
+  // Memoized by name so repeated lookups (e.g. one in the code under
+  // test, one in the test's own assertion) return the same mock
+  // object, not a fresh jest.fn() each time.
+  const sheets = new Map();
+  const sheetStub = (name) => {
+    if (!sheets.has(name)) {
+      sheets.set(name, {
+        getName: () => name,
+        getRange: jest.fn((row, col) => createRangeStub({ row, col })),
+      });
+    }
+    return sheets.get(name);
+  };
   const workbook = {
     getNamedRanges: jest.fn(() =>
       [...namedRanges.keys()].map((name) => ({
@@ -140,6 +174,9 @@ function createSpreadsheetAppStub() {
     ),
     setNamedRange: jest.fn((name, range) => namedRanges.set(name, range)),
     getActiveCell: jest.fn(() => createRangeStub()),
+    getActiveSheet: jest.fn(() => sheetStub(sheetNames[0])),
+    getSheetByName: jest.fn((name) => (sheetNames.includes(name) ? sheetStub(name) : null)),
+    getActiveRange: jest.fn(() => (activeRange ? createRangeStub(activeRange) : createRangeStub())),
     toast: jest.fn(),
   };
   // Each createMenu() call returns its own distinct stub (as the real
@@ -164,9 +201,9 @@ function createSpreadsheetAppStub() {
     return menuStub;
   };
   const ui = {
-    alert: jest.fn(() => 'ok'),
-    ButtonSet: { OK_CANCEL: 'OK_CANCEL' },
-    Button: { OK: 'ok', CANCEL: 'cancel' },
+    alert: jest.fn(() => uiAlertResponse),
+    ButtonSet: { OK_CANCEL: 'OK_CANCEL', YES_NO: 'YES_NO' },
+    Button: { OK: 'ok', CANCEL: 'cancel', YES: 'yes', NO: 'no' },
     createMenu: jest.fn((name) => createMenuStub(name)),
     showSidebar: jest.fn(),
     showModalDialog: jest.fn(),
@@ -233,7 +270,7 @@ function createUtilitiesStub() {
 /**
  * Installs minimal GAS global stubs for a test. Call in beforeEach so
  * each test gets fresh, isolated state.
- * @param {{urlFetchResponses?: Array, oauth2?: object, importJsonRows?: Array<Array<*>>}} [overrides]
+ * @param {{urlFetchResponses?: Array, oauth2?: object, importJsonRows?: Array<Array<*>>, activeRange?: object, sheetNames?: Array<string>, uiAlertResponse?: string}} [overrides]
  * @returns {object} The installed stubs, for making assertions against.
  */
 function installGasStubs(overrides = {}) {
@@ -241,7 +278,11 @@ function installGasStubs(overrides = {}) {
     UrlFetchApp: createUrlFetchAppStub(overrides.urlFetchResponses),
     PropertiesService: createPropertiesServiceStub(),
     HtmlService: createHtmlServiceStub(),
-    SpreadsheetApp: createSpreadsheetAppStub(),
+    SpreadsheetApp: createSpreadsheetAppStub({
+      activeRange: overrides.activeRange,
+      sheetNames: overrides.sheetNames,
+      uiAlertResponse: overrides.uiAlertResponse,
+    }),
     OAuth2: createOAuth2Stub(overrides.oauth2),
     ScriptApp: createScriptAppStub(),
     Logger: createLoggerStub(),

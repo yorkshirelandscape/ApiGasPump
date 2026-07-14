@@ -57,6 +57,12 @@ describe('createApiGasPump', () => {
     expect(stubs.SpreadsheetApp.getUi().showSidebar).toHaveBeenCalledTimes(1);
   });
 
+  it('exposes resolveQueryDestination as a direct passthrough (needs no stores/scriptId either)', () => {
+    const result = pump.resolveQueryDestination({ rawValue: 'B7', queryName: 'My Query', currentDestination: null });
+
+    expect(result).toEqual({ ok: true, destination: 'My_Query' });
+  });
+
   it('binds stores into showStatusDialog too, so it can list connections/queries live', () => {
     pump.showStatusDialog();
 

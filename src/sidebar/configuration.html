@@ -450,8 +450,14 @@
             </div>
           </div>
           <label
-            >Destination named range <span class="required-marker">*</span
-            ><input id="query-destination" type="text" placeholder="MyQueryData"
+            >Destination named range <span class="required-marker">*</span>
+            <button
+              type="button"
+              class="hint-toggle"
+              title="A cell address (B7, Sheet2!B7) creates a new named range at that cell, named after this query. A named range's own name instead uses whatever's currently selected - you'll be asked to confirm if that's more than one cell."
+            >
+              ?</button
+            ><input id="query-destination" type="text" placeholder="MyQueryData or B7 or Sheet2!B7"
           /></label>
 
           <div style="margin-top: 10px">
@@ -480,6 +486,13 @@
       var connectionsForPicker = [];
       var editingConnectionId = null;
       var editingQueryId = null;
+      // The destination value as it was when the form was opened for
+      // editing (null for a brand-new query) - saveQueryClicked only
+      // runs destination resolution (and its possible confirmation
+      // prompt) when the typed value has actually changed from this,
+      // so an unrelated edit (e.g. just the endpoint URL) never
+      // re-triggers it.
+      var editingQueryOriginalDestination = null;
       var importJsonOptionKeys = ['noInherit', 'noTruncate', 'rawHeaders', 'noHeaders', 'allHeaders', 'debugLocation'];
 
       function byId(id) {
@@ -1101,6 +1114,7 @@
         });
         byId('query-destination').value = '';
         byId('query-formError').textContent = '';
+        editingQueryOriginalDestination = null;
         if (connectionsForPicker.length > 0) {
           byId('query-connectionId').value = connectionsForPicker[0].id;
         }
@@ -1152,6 +1166,7 @@
           }
         });
         byId('query-destination').value = query.destination || '';
+        editingQueryOriginalDestination = query.destination || null;
         byId('query-form').style.display = 'block';
       }
 
@@ -1160,6 +1175,7 @@
       }
 
       function saveQueryClicked() {
+        var rawDestination = byId('query-destination').value.trim();
         var config = {
           name: byId('query-name').value.trim(),
           connectionId: byId('query-connectionId').value,
@@ -1186,7 +1202,6 @@
           importJsonOptions: importJsonOptionKeys.filter(function (key) {
             return byId('query-opt-' + key).checked;
           }),
-          destination: byId('query-destination').value.trim(),
         };
         if (editingQueryId) {
           config.id = editingQueryId;
@@ -1196,25 +1211,49 @@
           byId('query-formError').textContent = 'Name is required.';
           return;
         }
-        if (!config.destination) {
+        if (!rawDestination) {
           byId('query-formError').textContent = 'Destination named range is required.';
           return;
         }
 
         byId('query-formError').textContent = '';
+
+        // Only resolve (and possibly prompt about the current
+        // selection) when the destination value actually changed since
+        // the form was opened - an unrelated edit (e.g. just the
+        // endpoint URL) shouldn't touch the named range or ask
+        // anything at all.
+        if (editingQueryId && rawDestination === editingQueryOriginalDestination) {
+          config.destination = rawDestination;
+          persistQuery(config);
+          return;
+        }
+
         google.script.run
-          .withSuccessHandler(function (saved) {
-            google.script.run
-              .withSuccessHandler(function () {
-                cancelQueryForm();
-                loadQueries();
-              })
-              .withFailureHandler(function (error) {
-                byId('query-formError').textContent =
-                  'Query saved, but setting its destination failed: ' + (error.message || error);
-                loadQueries();
-              })
-              .setQueryOrigin(saved.id);
+          .withSuccessHandler(function (result) {
+            if (!result.ok) {
+              byId('query-formError').textContent =
+                'Save cancelled - your selection has more than one cell. Adjust it or the destination value, then try Save again.';
+              return;
+            }
+            config.destination = result.destination;
+            persistQuery(config);
+          })
+          .withFailureHandler(function (error) {
+            byId('query-formError').textContent = error.message || String(error);
+          })
+          .resolveQueryDestination({
+            rawValue: rawDestination,
+            queryName: config.name,
+            currentDestination: editingQueryOriginalDestination,
+          });
+      }
+
+      function persistQuery(config) {
+        google.script.run
+          .withSuccessHandler(function () {
+            cancelQueryForm();
+            loadQueries();
           })
           .withFailureHandler(function (error) {
             byId('query-formError').textContent = error.message || String(error);

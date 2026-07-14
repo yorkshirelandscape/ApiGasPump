@@ -4,6 +4,7 @@ import { listConnections as listConnectionConfigs } from './connections/connecti
 import { parseExportBlob, wrapExport } from './exportFormat.js';
 import { buildJob } from './queries/buildJob.js';
 import { deleteQuery, listQueries as listQueryConfigs, saveQuery } from './queries/queryStore.js';
+import { resolveQueryDestination } from './queries/resolveDestination.js';
 
 function findConnection(connectionId, stores) {
   const connection = listConnectionConfigs(stores).find((c) => c.id === connectionId);
@@ -152,6 +153,7 @@ export {
   importQuery,
   listConnectionsForPicker,
   listQueries,
+  resolveQueryDestination,
   runAllQueries,
   runQuery,
   saveQuery,

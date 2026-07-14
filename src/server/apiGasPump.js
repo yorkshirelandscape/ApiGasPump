@@ -33,6 +33,7 @@ import {
   importQuery,
   listConnectionsForPicker,
   listQueries,
+  resolveQueryDestination,
   runAllQueries,
   runQuery,
   saveQuery,
@@ -73,6 +74,10 @@ function createApiGasPump(scriptProperties, userProperties, scriptId) {
     saveQuery: (config) => saveQuery(config, stores),
     deleteQuery: (id) => deleteQuery(id, stores),
     setQueryOrigin: (id) => setQueryOrigin(id, stores),
+    // No stores/scriptId needed - resolveQueryDestination only touches
+    // SpreadsheetApp/Ui, so it's a direct passthrough (same as
+    // showConfigurationSidebar below), not a bound wrapper.
+    resolveQueryDestination,
     runQuery: (id) => runQuery(id, stores, scriptId),
     runAllQueries: () => runAllQueries(stores, scriptId),
     listConnectionsForPicker: () => listConnectionsForPicker(stores),
