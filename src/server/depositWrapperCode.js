@@ -4,7 +4,7 @@ const FALLBACK_CELL = 'M2';
 
 /**
  * Writes an already-generated wrapper-code snippet (see
- * generateWrapperCode.js) into a cell instead of returning it for
+ * generateWrapperCode.js) into a Sheet instead of returning it for
  * display in the Configuration sidebar. This exists because the
  * sidebar itself may not be reachable yet: a brand-new, never-
  * authorized copy of a consuming project can't build its custom
@@ -27,24 +27,47 @@ const FALLBACK_CELL = 'M2';
  * consuming project is expected to have set up its own landing sheet
  * (instructions and all - out of scope here), so a missing destination
  * is a real setup problem worth a clear error, not something to paper
- * over silently. Confirms success via SpreadsheetApp's toast, not a
- * sidebar alert - matching this project's established convention that
- * user-visible success feedback belongs server-side (see AGENTS.md),
- * since a modal naming the sidebar's own googleusercontent.com
- * hostname reads as untrustworthy.
+ * over silently.
+ *
+ * Only the resolved target's *top-left corner* is used as an anchor -
+ * writes one line of code per row, in a single column, starting there,
+ * rather than the whole snippet as one multi-line cell value. A single
+ * cell holding embedded newlines gets wrapped in quotes when copied out
+ * of Sheets (its grid-copy always serializes a selection as TSV/CSV-
+ * style fields, and a field containing a literal newline gets quoted
+ * per that convention - confirmed as a real problem a user hit after
+ * pasting the deposited code straight into Code.gs), so one line per
+ * row sidesteps it entirely: no individual cell then contains a
+ * newline. This means the target's own size/format beyond its top-left
+ * cell no longer matters - a wide or tall AgpWrapperCode named range
+ * only ever anchors the write, it doesn't bound it. A *horizontally*
+ * merged anchor (spanning columns, one row) is fine, since only row 1
+ * is affected; a *vertically* merged anchor (spanning multiple rows)
+ * will collide with writing separate values into the rows below it.
+ *
+ * Confirms success via SpreadsheetApp's toast, not a sidebar alert -
+ * matching this project's established convention that user-visible
+ * success feedback belongs server-side (see AGENTS.md), since a modal
+ * naming the sidebar's own googleusercontent.com hostname reads as
+ * untrustworthy.
  * @param {string} code The snippet from generateWrapperCode(pump).
  * @returns {{location: string}}
  */
 function depositWrapperCode(code) {
   const workbook = SpreadsheetApp.getActiveSpreadsheet();
   const namedRange = workbook.getRangeByName(NAMED_RANGE_NAME);
-  const target = namedRange || fallbackTarget(workbook);
+  const anchor = namedRange || fallbackTarget(workbook);
 
-  target.setValue(code).setFontFamily('Courier New').setWrap(true);
+  const lines = code.split('\n');
+  const sheet = anchor.getSheet();
+  const destination = sheet.getRange(anchor.getRow(), anchor.getColumn(), lines.length, 1);
+  destination
+    .setValues(lines.map((line) => [line]))
+    .setFontFamily('Courier New')
+    .setWrap(false);
 
-  const sheet = target.getSheet();
   workbook.setActiveSheet(sheet);
-  target.activate();
+  destination.activate();
 
   const location = namedRange ? NAMED_RANGE_NAME : `${FALLBACK_SHEET_NAME}!${FALLBACK_CELL}`;
   workbook.toast(`Wrapper code written to "${location}".`, 'ApiGasPump');

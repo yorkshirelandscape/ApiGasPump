@@ -13,27 +13,37 @@ describe('depositWrapperCode', () => {
     stubs = installGasStubs({ sheetNames: ['Sheet1', FALLBACK_SHEET_NAME] });
   });
 
-  it('writes into the named range when it exists, without touching the fallback sheet', () => {
+  it('writes one line per row starting at the named range anchor, without touching the fallback sheet', () => {
     const workbook = stubs.SpreadsheetApp.getActiveSpreadsheet();
-    const namedRangeCell = workbook.getSheetByName('Sheet1').getRange(5, 3);
-    workbook.setNamedRange(NAMED_RANGE_NAME, namedRangeCell);
+    const namedRangeAnchor = workbook.getSheetByName('Sheet1').getRange(5, 3);
+    workbook.setNamedRange(NAMED_RANGE_NAME, namedRangeAnchor);
 
-    const result = depositWrapperCode('function foo() {}');
+    const result = depositWrapperCode('line one\nline two\nline three');
 
-    expect(namedRangeCell.setValue).toHaveBeenCalledWith('function foo() {}');
+    const destination = workbook.getSheetByName('Sheet1').getRange(5, 3, 3, 1);
+    expect(destination.setValues).toHaveBeenCalledWith([['line one'], ['line two'], ['line three']]);
     const fallbackCell = workbook.getSheetByName(FALLBACK_SHEET_NAME).getRange(FALLBACK_CELL);
-    expect(fallbackCell.setValue).not.toHaveBeenCalled();
+    expect(fallbackCell.setValues).not.toHaveBeenCalled();
     expect(result).toEqual({ location: NAMED_RANGE_NAME });
   });
 
-  it('falls back to FALLBACK_SHEET_NAME!FALLBACK_CELL when the named range does not exist', () => {
+  it('falls back to a FALLBACK_SHEET_NAME!FALLBACK_CELL anchor when the named range does not exist', () => {
     const workbook = stubs.SpreadsheetApp.getActiveSpreadsheet();
 
-    const result = depositWrapperCode('function foo() {}');
+    const result = depositWrapperCode('line one\nline two');
 
-    const fallbackCell = workbook.getSheetByName(FALLBACK_SHEET_NAME).getRange(FALLBACK_CELL);
-    expect(fallbackCell.setValue).toHaveBeenCalledWith('function foo() {}');
+    const destination = workbook.getSheetByName(FALLBACK_SHEET_NAME).getRange(2, 13, 2, 1);
+    expect(destination.setValues).toHaveBeenCalledWith([['line one'], ['line two']]);
     expect(result).toEqual({ location: `${FALLBACK_SHEET_NAME}!${FALLBACK_CELL}` });
+  });
+
+  it('writes a single-line snippet into a single-row destination', () => {
+    const workbook = stubs.SpreadsheetApp.getActiveSpreadsheet();
+
+    depositWrapperCode('function foo() {}');
+
+    const destination = workbook.getSheetByName(FALLBACK_SHEET_NAME).getRange(2, 13, 1, 1);
+    expect(destination.setValues).toHaveBeenCalledWith([['function foo() {}']]);
   });
 
   it('throws a clear error when neither the named range nor the fallback sheet exists', () => {
@@ -44,16 +54,16 @@ describe('depositWrapperCode', () => {
     );
   });
 
-  it('formats the target cell for readability and activates its sheet', () => {
+  it('formats the destination range for readability (monospace, no wrap) and activates its sheet', () => {
     const workbook = stubs.SpreadsheetApp.getActiveSpreadsheet();
 
     depositWrapperCode('function foo() {}');
 
-    const fallbackCell = workbook.getSheetByName(FALLBACK_SHEET_NAME).getRange(FALLBACK_CELL);
-    expect(fallbackCell.setFontFamily).toHaveBeenCalledWith('Courier New');
-    expect(fallbackCell.setWrap).toHaveBeenCalledWith(true);
+    const destination = workbook.getSheetByName(FALLBACK_SHEET_NAME).getRange(2, 13, 1, 1);
+    expect(destination.setFontFamily).toHaveBeenCalledWith('Courier New');
+    expect(destination.setWrap).toHaveBeenCalledWith(false);
     expect(workbook.setActiveSheet).toHaveBeenCalledWith(workbook.getSheetByName(FALLBACK_SHEET_NAME));
-    expect(fallbackCell.activate).toHaveBeenCalled();
+    expect(destination.activate).toHaveBeenCalled();
   });
 
   it('confirms via toast, not a modal', () => {

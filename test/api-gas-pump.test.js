@@ -93,22 +93,25 @@ describe('createApiGasPump', () => {
     expect(() => new Function(code)).not.toThrow();
   });
 
-  it('exposes depositWrapperCode, writing generateWrapperCode output into AGP!M2 (no AgpWrapperCode named range configured) with a toast confirmation', () => {
+  it('exposes depositWrapperCode, writing generateWrapperCode output one line per row into AGP!M2 (no AgpWrapperCode named range configured) with a toast confirmation', () => {
     const agpStubs = installGasStubs({ importJsonRows: [['id'], [1]], sheetNames: ['Sheet1', 'AGP'] });
     const agpPump = createApiGasPump(
       agpStubs.PropertiesService.getScriptProperties(),
       agpStubs.PropertiesService.getUserProperties(),
       'my-script-id'
     );
+    const lines = agpPump.generateWrapperCode().split('\n');
 
     const result = agpPump.depositWrapperCode();
 
     expect(result).toEqual({ location: 'AGP!M2' });
-    const cell = agpStubs.SpreadsheetApp.getActiveSpreadsheet().getSheetByName('AGP').getRange('M2');
-    expect(cell.setValue).toHaveBeenCalledWith(expect.stringContaining('var pump = ApiGasPump.createApiGasPump('));
-    expect(cell.setValue).toHaveBeenCalledWith(
-      expect.stringContaining('function depositWrapperCode() { return pump.depositWrapperCode(); }')
-    );
+    // M2 -> row 2, column 13.
+    const destination = agpStubs.SpreadsheetApp.getActiveSpreadsheet()
+      .getSheetByName('AGP')
+      .getRange(2, 13, lines.length, 1);
+    const writtenLines = destination.setValues.mock.calls[0][0].map(([line]) => line);
+    expect(writtenLines).toContain('var pump = ApiGasPump.createApiGasPump(');
+    expect(writtenLines).toContain('function depositWrapperCode() { return pump.depositWrapperCode(); }');
     expect(agpStubs.SpreadsheetApp.getActiveSpreadsheet().toast).toHaveBeenCalled();
   });
 

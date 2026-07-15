@@ -129,10 +129,10 @@ function createRangeStub({ row = 1, col = 1, numRows = 1, numColumns = 1, sheet 
     offset: jest.fn(() => createRangeStub()),
     isBlank: jest.fn(() => true),
     clear: jest.fn(),
-    setValues: jest.fn(),
     // Chainable, like the real Range methods - lets code under test
-    // fluently call e.g. .setValue(x).setFontFamily(y).setWrap(true)
+    // fluently call e.g. .setValues(x).setFontFamily(y).setWrap(false)
     // the way real GAS Range methods do.
+    setValues: jest.fn(() => range),
     setValue: jest.fn(() => range),
     setFontFamily: jest.fn(() => range),
     setWrap: jest.fn(() => range),
@@ -190,22 +190,26 @@ function createSpreadsheetAppStub({ activeRange, sheetNames = ['Sheet1'], uiAler
   const sheets = new Map();
   const sheetStub = (name) => {
     if (!sheets.has(name)) {
-      // Memoized by "row,col" too - same reasoning as sheets themselves
-      // (see above): code under test and a test's own assertion both
-      // calling getRange(2, 1) need to see the same mock, not two
-      // independent ones that each think they were never called.
+      // Memoized by "row,col,numRows,numColumns" too - same reasoning as
+      // sheets themselves (see above): code under test and a test's own
+      // assertion both calling getRange(2, 1, 3, 1) need to see the same
+      // mock, not two independent ones that each think they were never
+      // called. Every 2-arg/A1-string call implicitly asks for a single
+      // cell (numRows/numColumns default to 1), so pre-existing call
+      // sites keep resolving to the same key shape they always did.
       const ranges = new Map();
       const sheet = {
         getName: () => name,
-        // Supports both the numeric (row, col) form used throughout
-        // this codebase and a plain A1-notation string ("M2") - real
-        // Sheet.getRange() supports both, and depositWrapperCode's
-        // fixed-cell fallback is naturally expressed as A1 text.
-        getRange: jest.fn((rowOrA1, col) => {
+        // Supports both the numeric (row, col[, numRows, numColumns])
+        // form used throughout this codebase and a plain A1-notation
+        // string ("M2") - real Sheet.getRange() supports both, and
+        // depositWrapperCode's fixed-cell fallback is naturally
+        // expressed as A1 text.
+        getRange: jest.fn((rowOrA1, col, numRows = 1, numColumns = 1) => {
           const { row, col: colNum } = typeof rowOrA1 === 'string' ? parseA1Cell(rowOrA1) : { row: rowOrA1, col };
-          const key = `${row},${colNum}`;
+          const key = `${row},${colNum},${numRows},${numColumns}`;
           if (!ranges.has(key)) {
-            ranges.set(key, createRangeStub({ row, col: colNum, sheet }));
+            ranges.set(key, createRangeStub({ row, col: colNum, numRows, numColumns, sheet }));
           }
           return ranges.get(key);
         }),
