@@ -99,7 +99,6 @@ A freshly-copied consuming project has never been authorized, and `onOpen()` - a
 Before running either, set up somewhere for the code to land: either a named range called `AgpWrapperCode` (Data → Named ranges) wherever suits your own landing sheet's layout, or - if you skip that - a sheet literally named `AGP` (`depositWrapperCode` writes to cell `M2` on it, but does not create the sheet itself, so it needs to already exist). Only the top-left cell of `AgpWrapperCode` is actually used - the snippet is written one line per row starting there, so a *horizontally* merged range (spanning columns, one row) is fine for a nicer-looking landing spot, but a *vertically* merged range (spanning multiple rows) will collide with the write. Either way, the only Code.gs a brand-new copy needs to start with is the minimal bootstrap plus this one wrapper:
 
 ```javascript
-// If you named this library dependency something other than "ApiGasPump" when adding it, replace that below.
 var pump = ApiGasPump.createApiGasPump(
   PropertiesService.getScriptProperties(),
   PropertiesService.getUserProperties(),

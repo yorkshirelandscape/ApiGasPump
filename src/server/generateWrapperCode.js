@@ -109,9 +109,11 @@ function extractParamNames(fn) {
  * and that identifier is a per-project choice this function - running
  * inside the library itself - has no way to see. "ApiGasPump" is used
  * as a default/example (it's this library's own project name, and the
- * identifier Apps Script suggests by default when adding it), with a
- * leading comment telling the user to substitute their own if they
- * renamed it. Confirmed for real: a bare `createApiGasPump(...)` throws
+ * identifier Apps Script suggests by default when adding it) - no
+ * leading comment calling this out in the generated text itself
+ * anymore (removed 2026-07-15 at the user's request, who has this
+ * covered in their own sheet's surrounding instructions instead).
+ * Confirmed for real: a bare `createApiGasPump(...)` throws
  * "createApiGasPump is not defined" when actually run from a consuming
  * project - don't revert this back to the unprefixed form.
  * @param {object} pump A createApiGasPump(...) result.
@@ -119,7 +121,6 @@ function extractParamNames(fn) {
  */
 function generateWrapperCode(pump) {
   const bootstrap = [
-    '// If you named this library dependency something other than "ApiGasPump" when adding it, replace that below.',
     'var pump = ApiGasPump.createApiGasPump(',
     '  PropertiesService.getScriptProperties(),',
     '  PropertiesService.getUserProperties(),',
