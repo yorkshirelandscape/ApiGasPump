@@ -93,18 +93,23 @@ describe('createApiGasPump', () => {
     expect(() => new Function(code)).not.toThrow();
   });
 
-  it('exposes depositWrapperCode, writing generateWrapperCode output into a Sheet with a toast confirmation', () => {
-    const result = pump.depositWrapperCode();
-
-    expect(result).toEqual({ sheetName: 'ApiGasPump Setup', cell: 'A2' });
-    const sheet = stubs.SpreadsheetApp.getActiveSpreadsheet().getSheetByName('ApiGasPump Setup');
-    expect(sheet.getRange(2, 1).setValue).toHaveBeenCalledWith(
-      expect.stringContaining('var pump = ApiGasPump.createApiGasPump(')
+  it('exposes depositWrapperCode, writing generateWrapperCode output into AGP!M2 (no AgpWrapperCode named range configured) with a toast confirmation', () => {
+    const agpStubs = installGasStubs({ importJsonRows: [['id'], [1]], sheetNames: ['Sheet1', 'AGP'] });
+    const agpPump = createApiGasPump(
+      agpStubs.PropertiesService.getScriptProperties(),
+      agpStubs.PropertiesService.getUserProperties(),
+      'my-script-id'
     );
-    expect(sheet.getRange(2, 1).setValue).toHaveBeenCalledWith(
+
+    const result = agpPump.depositWrapperCode();
+
+    expect(result).toEqual({ location: 'AGP!M2' });
+    const cell = agpStubs.SpreadsheetApp.getActiveSpreadsheet().getSheetByName('AGP').getRange('M2');
+    expect(cell.setValue).toHaveBeenCalledWith(expect.stringContaining('var pump = ApiGasPump.createApiGasPump('));
+    expect(cell.setValue).toHaveBeenCalledWith(
       expect.stringContaining('function depositWrapperCode() { return pump.depositWrapperCode(); }')
     );
-    expect(stubs.SpreadsheetApp.getActiveSpreadsheet().toast).toHaveBeenCalled();
+    expect(agpStubs.SpreadsheetApp.getActiveSpreadsheet().toast).toHaveBeenCalled();
   });
 
   it('binds stores into showStatusDialog too, so it can list connections/queries live', () => {

@@ -121,8 +121,10 @@ function createHtmlServiceStub() {
 // Optional row/col/numRows/numColumns give the stub a real position and
 // size (both default to a single cell at 1,1, matching every call site
 // that predates this - see resolveQueryDestination's tests for the
-// positioned/multi-cell use).
-function createRangeStub({ row = 1, col = 1, numRows = 1, numColumns = 1 } = {}) {
+// positioned/multi-cell use). Optional sheet lets getSheet() resolve
+// back to whichever sheet stub created this range (defaults to null -
+// every call site that predates this never calls getSheet()).
+function createRangeStub({ row = 1, col = 1, numRows = 1, numColumns = 1, sheet = null } = {}) {
   const range = {
     offset: jest.fn(() => createRangeStub()),
     isBlank: jest.fn(() => true),
@@ -139,12 +141,32 @@ function createRangeStub({ row = 1, col = 1, numRows = 1, numColumns = 1 } = {})
     getNumColumns: jest.fn(() => numColumns),
     getRow: jest.fn(() => row),
     getColumn: jest.fn(() => col),
+    getSheet: jest.fn(() => sheet),
     // 1-based, relative to this range's own top-left - real GAS
     // Range.getCell semantics - so getCell(1, 1) on a multi-cell
     // selection returns that selection's own top-left absolute cell.
-    getCell: jest.fn((r, c) => createRangeStub({ row: row + r - 1, col: col + c - 1 })),
+    getCell: jest.fn((r, c) => createRangeStub({ row: row + r - 1, col: col + c - 1, sheet })),
   };
   return range;
+}
+
+const A1_CELL_RE = /^([A-Za-z]+)([0-9]+)$/;
+
+// Minimal A1-notation parser for the stub's own getRange(a1) overload -
+// not the real thing (see resolveDestination.js's own A1_CELL_RE for
+// that), just enough to give an A1-addressed range stub a real
+// row/col so getRow()/getColumn() stay meaningful.
+function parseA1Cell(a1) {
+  const match = A1_CELL_RE.exec(a1);
+  if (!match) {
+    throw new Error(`gas-stubs: getRange("${a1}") isn't a plain A1 cell reference the stub understands.`);
+  }
+  const [, letters, rowText] = match;
+  let col = 0;
+  for (const ch of letters.toUpperCase()) {
+    col = col * 26 + (ch.charCodeAt(0) - 64);
+  }
+  return { row: Number(rowText), col };
 }
 
 /**
@@ -173,17 +195,23 @@ function createSpreadsheetAppStub({ activeRange, sheetNames = ['Sheet1'], uiAler
       // calling getRange(2, 1) need to see the same mock, not two
       // independent ones that each think they were never called.
       const ranges = new Map();
-      sheets.set(name, {
+      const sheet = {
         getName: () => name,
-        getRange: jest.fn((row, col) => {
-          const key = `${row},${col}`;
+        // Supports both the numeric (row, col) form used throughout
+        // this codebase and a plain A1-notation string ("M2") - real
+        // Sheet.getRange() supports both, and depositWrapperCode's
+        // fixed-cell fallback is naturally expressed as A1 text.
+        getRange: jest.fn((rowOrA1, col) => {
+          const { row, col: colNum } = typeof rowOrA1 === 'string' ? parseA1Cell(rowOrA1) : { row: rowOrA1, col };
+          const key = `${row},${colNum}`;
           if (!ranges.has(key)) {
-            ranges.set(key, createRangeStub({ row, col }));
+            ranges.set(key, createRangeStub({ row, col: colNum, sheet }));
           }
           return ranges.get(key);
         }),
         activate: jest.fn(),
-      });
+      };
+      sheets.set(name, sheet);
     }
     return sheets.get(name);
   };
@@ -196,6 +224,7 @@ function createSpreadsheetAppStub({ activeRange, sheetNames = ['Sheet1'], uiAler
       }))
     ),
     setNamedRange: jest.fn((name, range) => namedRanges.set(name, range)),
+    getRangeByName: jest.fn((name) => namedRanges.get(name) || null),
     getActiveCell: jest.fn(() => createRangeStub()),
     getActiveSheet: jest.fn(() => sheetStub(sheetNames[0])),
     getSheetByName: jest.fn((name) => (existingSheetNames.has(name) ? sheetStub(name) : null)),
