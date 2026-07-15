@@ -128,4 +128,105 @@ describe('ImportCsvClient', () => {
       }
     });
   });
+
+  describe('run - pagination', () => {
+    it('fetches subsequent pages with an incrementing offset, dropping repeated header rows, until a short page', () => {
+      const stubs = installGasStubs({
+        urlFetchResponses: [{ text: 'a,b\n1,2\n3,4\n' }, { text: 'a,b\n5,6\n' }],
+      });
+      const client = new ImportCsvClient({
+        id: 'test',
+        baseEndpoint: 'https://example.com/ask',
+        auth: fakeAuth(),
+      });
+
+      const [rows] = client.run({
+        method: 'GET',
+        buildRequest: () => ({ pagination: { param: 'offset', style: 'offset', pageSize: 2, start: 0 } }),
+      });
+
+      expect(rows).toEqual([
+        ['a', 'b'],
+        ['1', '2'],
+        ['3', '4'],
+        ['5', '6'],
+      ]);
+      expect(stubs.UrlFetchApp.fetch.mock.calls[0][0]).toBe('https://example.com/ask?offset=0');
+      expect(stubs.UrlFetchApp.fetch.mock.calls[1][0]).toBe('https://example.com/ask?offset=2');
+    });
+
+    it('advances a "page" style pagination param by 1 instead of by pageSize', () => {
+      const stubs = installGasStubs({
+        urlFetchResponses: [{ text: 'a\n1\n2\n' }, { text: 'a\n3\n' }],
+      });
+      const client = new ImportCsvClient({
+        id: 'test',
+        baseEndpoint: 'https://example.com/ask',
+        auth: fakeAuth(),
+      });
+
+      client.run({
+        method: 'GET',
+        buildRequest: () => ({ pagination: { param: 'page', style: 'page', pageSize: 2, start: 1 } }),
+      });
+
+      expect(stubs.UrlFetchApp.fetch.mock.calls[0][0]).toBe('https://example.com/ask?page=1');
+      expect(stubs.UrlFetchApp.fetch.mock.calls[1][0]).toBe('https://example.com/ask?page=2');
+    });
+
+    it('stops immediately when the very first page is already short', () => {
+      const stubs = installGasStubs({
+        urlFetchResponses: [{ text: 'a,b\n1,2\n' }],
+      });
+      const client = new ImportCsvClient({
+        id: 'test',
+        baseEndpoint: 'https://example.com/ask',
+        auth: fakeAuth(),
+      });
+
+      const [rows] = client.run({
+        method: 'GET',
+        buildRequest: () => ({ pagination: { param: 'offset', style: 'offset', pageSize: 500, start: 0 } }),
+      });
+
+      expect(rows).toEqual([
+        ['a', 'b'],
+        ['1', '2'],
+      ]);
+      expect(stubs.UrlFetchApp.fetch).toHaveBeenCalledTimes(1);
+    });
+
+    it('throws once MAX_PAGES is exceeded rather than looping indefinitely', () => {
+      const responses = Array.from({ length: ImportCsvClient.MAX_PAGES + 1 }, () => ({ text: 'a\n1\n2\n' }));
+      installGasStubs({ urlFetchResponses: responses });
+      const client = new ImportCsvClient({
+        id: 'test',
+        baseEndpoint: 'https://example.com/ask',
+        auth: fakeAuth(),
+      });
+
+      expect(() =>
+        client.run({
+          method: 'GET',
+          buildRequest: () => ({ pagination: { param: 'offset', style: 'offset', pageSize: 2, start: 0 } }),
+        })
+      ).toThrow(/exceeded 100 pages/);
+    });
+
+    it('makes exactly one request when buildRequest returns no pagination config (regression guard)', () => {
+      const stubs = installGasStubs({
+        urlFetchResponses: [{ text: 'a,b\n1,2\n' }],
+      });
+      const client = new ImportCsvClient({
+        id: 'test',
+        baseEndpoint: 'https://example.com/ask',
+        auth: fakeAuth(),
+      });
+
+      client.run({ method: 'GET', buildRequest: () => ({}) });
+
+      expect(stubs.UrlFetchApp.fetch).toHaveBeenCalledTimes(1);
+      expect(stubs.UrlFetchApp.fetch.mock.calls[0][0]).toBe('https://example.com/ask');
+    });
+  });
 });

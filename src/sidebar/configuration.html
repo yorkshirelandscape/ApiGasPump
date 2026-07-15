@@ -367,6 +367,39 @@
               ><textarea id="query-payload"></textarea>
             </label>
           </div>
+          <div id="query-csvPaginationFields">
+            <label
+              >Pagination parameter name
+              <button
+                type="button"
+                class="hint-toggle"
+                title="The query-string parameter to page through, e.g. offset or page. Leave blank for no pagination - a single request, same as today."
+              >
+                ?</button
+              ><input id="query-paginationParam" type="text" placeholder="offset"
+            /></label>
+            <label>
+              Pagination style
+              <select id="query-paginationStyle">
+                <option value="offset">Offset (adds page size each page)</option>
+                <option value="page">Page number (adds 1 each page)</option>
+              </select>
+            </label>
+            <label
+              >Pagination page size <span class="field-note">(required if a parameter name is set)</span>
+              <button
+                type="button"
+                class="hint-toggle"
+                title="How many rows a full page returns - also used to detect the last page (a page returning fewer rows than this stops pagination)."
+              >
+                ?</button
+              ><input id="query-paginationPageSize" type="number"
+            /></label>
+            <label
+              >Pagination start value
+              <input id="query-paginationStart" type="number" placeholder="0"
+            /></label>
+          </div>
           <div id="query-smwAskFields">
             <label
               >Wiki index.php URL <span class="required-marker">*</span
@@ -382,6 +415,16 @@
                 ?</button
               ><textarea id="query-smwAskQuery"></textarea
             ></label>
+            <label class="checkbox-label"
+              ><input type="checkbox" id="query-smwPaginate" />Paginate
+              <button
+                type="button"
+                class="hint-toggle"
+                title="Follows this query's own limit=/offset= (required for this) - fetches additional pages until one comes back shorter than limit=."
+              >
+                ?</button
+              ></label
+            >
             <div>
               <button id="query-smwPreviewButton" type="button">Preview URL</button>
               <div id="query-smwPreviewResult" class="field-note"></div>
@@ -1141,6 +1184,10 @@
         var responseFormat = byId('query-responseFormat').value;
         byId('query-jsonFields').style.display = responseFormat === 'json' ? 'block' : 'none';
         byId('query-endpointFields').style.display = responseFormat === 'smw-ask' ? 'none' : 'block';
+        // Pagination only applies to csv - json has its own GraphQL
+        // cursor pagination fields (inside jsonFields), and smw-ask has
+        // its own single "Paginate" checkbox (inside smwAskFields).
+        byId('query-csvPaginationFields').style.display = responseFormat === 'csv' ? 'block' : 'none';
         byId('query-smwAskFields').style.display = responseFormat === 'smw-ask' ? 'block' : 'none';
       }
 
@@ -1187,8 +1234,13 @@
         importJsonOptionKeys.forEach(function (key) {
           byId('query-opt-' + key).checked = false;
         });
+        byId('query-paginationParam').value = '';
+        byId('query-paginationStyle').value = 'offset';
+        byId('query-paginationPageSize').value = '';
+        byId('query-paginationStart').value = '';
         byId('query-smwEndpoint').value = '';
         byId('query-smwAskQuery').value = '';
+        byId('query-smwPaginate').checked = false;
         byId('query-smwPreviewResult').textContent = '';
         byId('query-destination').value = '';
         byId('query-formError').textContent = '';
@@ -1251,8 +1303,13 @@
             checkbox.checked = true;
           }
         });
+        byId('query-paginationParam').value = query.paginationParam || '';
+        byId('query-paginationStyle').value = query.paginationStyle === 'page' ? 'page' : 'offset';
+        byId('query-paginationPageSize').value = query.paginationPageSize || '';
+        byId('query-paginationStart').value = query.paginationStart || '';
         byId('query-smwEndpoint').value = query.smwEndpoint || '';
         byId('query-smwAskQuery').value = query.smwAskQuery || '';
+        byId('query-smwPaginate').checked = Boolean(query.smwPaginate);
         byId('query-destination').value = query.destination || '';
         editingQueryOriginalDestination = query.destination || null;
         byId('query-form').style.display = 'block';
@@ -1290,8 +1347,13 @@
           importJsonOptions: importJsonOptionKeys.filter(function (key) {
             return byId('query-opt-' + key).checked;
           }),
+          paginationParam: byId('query-paginationParam').value.trim(),
+          paginationStyle: byId('query-paginationStyle').value,
+          paginationPageSize: byId('query-paginationPageSize').value.trim(),
+          paginationStart: byId('query-paginationStart').value.trim(),
           smwEndpoint: byId('query-smwEndpoint').value.trim(),
           smwAskQuery: byId('query-smwAskQuery').value,
+          smwPaginate: byId('query-smwPaginate').checked,
         };
         if (editingQueryId) {
           config.id = editingQueryId;
@@ -1318,6 +1380,10 @@
             byId('query-formError').textContent = 'Ask query is required.';
             return;
           }
+        }
+        if (config.responseFormat === 'csv' && config.paginationParam && !config.paginationPageSize) {
+          byId('query-formError').textContent = 'Pagination page size is required when a pagination parameter name is set.';
+          return;
         }
         if (!rawDestination) {
           byId('query-formError').textContent = 'Destination named range is required.';

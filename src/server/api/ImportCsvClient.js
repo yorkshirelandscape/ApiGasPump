@@ -1,4 +1,5 @@
 import { parseCsv } from './csv.js';
+import { setUrlQueryParam } from './url.js';
 
 /**
  * A client for APIs that hand back CSV directly (e.g. Semantic
@@ -8,12 +9,11 @@ import { parseCsv } from './csv.js';
  * client.
  *
  * Deliberately much simpler than ImportJsonClient: CSV data is already
- * flat/tabular by construction, so there's no root-path navigation, no
- * array-flattening, and (v1 scope) no pagination support - a source
- * API's own limit/offset query params, baked into the endpoint or
- * payload, are the only lever for that. Use ImportJsonClient (or
- * ApiClient with a caller-supplied queryDef.paginate) for APIs that
- * need more than a single request.
+ * flat/tabular by construction, so there's no root-path navigation and
+ * no array-flattening. Pagination is supported, but only the
+ * offset/page-parameter style most REST/CSV APIs actually use (see
+ * run()'s doc comment) - not Relay cursors, which is what
+ * ImportJsonClient is for.
  */
 class ImportCsvClient {
   /**
@@ -32,18 +32,16 @@ class ImportCsvClient {
   }
 
   /**
-   * @param {{method?: string, buildRequest: (vars: object) => {body?: *}}} queryDef
-   * @param {object} [variables]
-   * @returns {Array<Array<Array<string>>>} A single-element array
-   *   wrapping the parsed CSV rows (first row headers, the rest data),
-   *   matching ImportJsonClient.run's/ApiClient.run's
-   *   one-array-of-pages shape.
+   * @param {string} url
+   * @param {string} method
+   * @param {*} body
+   * @returns {Array<Array<string>>} One page's parsed CSV rows (first
+   *   row headers, the rest data).
    */
-  run(queryDef, variables = {}) {
-    const { body } = queryDef.buildRequest(variables);
+  #fetchPage(url, method, body) {
     const fetchOptions = {
       ...this.requestDefaults,
-      method: queryDef.method,
+      method,
       muteHttpExceptions: true,
       headers: {
         ...this.requestDefaults.headers,
@@ -54,13 +52,13 @@ class ImportCsvClient {
       fetchOptions.payload = body;
     }
 
-    const response = UrlFetchApp.fetch(this.baseEndpoint, fetchOptions);
+    const response = UrlFetchApp.fetch(url, fetchOptions);
     const status = response.getResponseCode();
     const text = response.getContentText();
 
     if (status < 200 || status >= 300) {
       throw new Error(
-        `ImportCsvClient(${this.id}): request to ${this.baseEndpoint} failed with status ${status}: ${ImportCsvClient.#snippet(text)}`
+        `ImportCsvClient(${this.id}): request to ${url} failed with status ${status}: ${ImportCsvClient.#snippet(text)}`
       );
     }
     // A WAF/CDN in front of the real endpoint (e.g. Cloudflare, common
@@ -73,11 +71,67 @@ class ImportCsvClient {
     // body to explain why.
     if (ImportCsvClient.#looksLikeHtml(text)) {
       throw new Error(
-        `ImportCsvClient(${this.id}): expected CSV from ${this.baseEndpoint} but got what looks like an HTML page instead (status ${status}) - the endpoint may be returning an error or block page rather than data: ${ImportCsvClient.#snippet(text)}`
+        `ImportCsvClient(${this.id}): expected CSV from ${url} but got what looks like an HTML page instead (status ${status}) - the endpoint may be returning an error or block page rather than data: ${ImportCsvClient.#snippet(text)}`
       );
     }
 
-    return [parseCsv(text)];
+    return parseCsv(text);
+  }
+
+  /**
+   * @param {{method?: string, buildRequest: (vars: object) => {body?: *, pagination?: {param: string, style: 'offset'|'page', pageSize: number, start: number}}}} queryDef
+   *   pagination is declarative (a plain config object, not a JS
+   *   callback) - same convention as ImportJsonClient's
+   *   paginationPageInfoPath/paginationCursorVariable, since the
+   *   no-code Query sidebar can only persist serializable config,
+   *   never an actual function. Omitting it (every query before this
+   *   option existed) means exactly one request, unchanged from
+   *   before. When present, param names the query-string parameter to
+   *   set on baseEndpoint each page (via setUrlQueryParam - CSV has no
+   *   structured envelope to unwrap a cursor from, so the endpoint's
+   *   own query string is the only lever); style controls how the
+   *   value advances each page ('offset' adds pageSize, 'page' adds 1
+   *   - the stop condition is identical either way); start is the
+   *   first page's value. Stops as soon as a page's data-row count is
+   *   less than pageSize - CSV carries no total-count metadata, so a
+   *   short page is the only generically-available "that was the last
+   *   one" signal.
+   * @param {object} [variables]
+   * @returns {Array<Array<Array<string>>>} A single-element array
+   *   wrapping the parsed, combined CSV rows (first row headers, the
+   *   rest data - every page after the first has its own repeated
+   *   header row dropped before appending), matching
+   *   ImportJsonClient.run's/ApiClient.run's one-array-of-pages shape.
+   */
+  run(queryDef, variables = {}) {
+    const { body, pagination } = queryDef.buildRequest(variables);
+
+    if (!pagination) {
+      return [this.#fetchPage(this.baseEndpoint, queryDef.method, body)];
+    }
+
+    const { param, style, pageSize, start } = pagination;
+    const rows = [];
+    let current = start;
+    for (let page = 1; ; page++) {
+      if (page > ImportCsvClient.MAX_PAGES) {
+        throw new Error(
+          `ImportCsvClient(${this.id}): exceeded ${ImportCsvClient.MAX_PAGES} pages - check pagination config.`
+        );
+      }
+
+      const url = setUrlQueryParam(this.baseEndpoint, param, current);
+      const pageRows = this.#fetchPage(url, queryDef.method, body);
+      rows.push(...(page === 1 ? pageRows : pageRows.slice(1)));
+
+      const dataRowCount = pageRows.length - 1;
+      if (dataRowCount < pageSize) {
+        break;
+      }
+      current += style === 'page' ? 1 : pageSize;
+    }
+
+    return [rows];
   }
 
   static #looksLikeHtml(text) {
@@ -88,5 +142,7 @@ class ImportCsvClient {
     return text.length > 500 ? `${text.slice(0, 500)}…` : text;
   }
 }
+
+ImportCsvClient.MAX_PAGES = 100;
 
 export { ImportCsvClient };

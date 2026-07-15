@@ -1,7 +1,7 @@
 import { ImportCsvClient } from '../api/ImportCsvClient.js';
 import { ImportJsonClient } from '../api/ImportJsonClient.js';
 import { buildAuth } from '../connections/buildAuth.js';
-import { buildSpecialAskUrlFromQuery } from './buildAskUrl.js';
+import { buildSpecialAskUrlFromQuery, parseAskQuery } from './buildAskUrl.js';
 
 // A variable's value is stored exactly as typed (a raw string), so
 // editing a query always shows back exactly what was typed - this
@@ -39,11 +39,12 @@ function buildBody(query) {
 }
 
 // Shared by both CSV-flavored branches below ('csv' and 'smw-ask') -
-// they differ only in how the endpoint/method/body get decided, not in
-// the job shape itself. ImportCsvClient.run() returns its single
-// combined table wrapped in a single-element array, same convention as
-// ImportJsonClient, so this transform works unchanged for either.
-function buildCsvJob(query, endpoint, method, body, auth) {
+// they differ only in how the endpoint/method/body/pagination get
+// decided, not in the job shape itself. ImportCsvClient.run() returns
+// its single combined table wrapped in a single-element array, same
+// convention as ImportJsonClient, so this transform works unchanged
+// for either.
+function buildCsvJob(query, endpoint, method, body, auth, pagination = null) {
   return {
     id: query.id,
     name: query.name,
@@ -51,10 +52,50 @@ function buildCsvJob(query, endpoint, method, body, auth) {
     queryDef: {
       id: query.id,
       method,
-      buildRequest: () => ({ body }),
+      buildRequest: () => ({ body, pagination }),
     },
     transform: (pages) => pages[0],
     destination: query.destination,
+  };
+}
+
+// Generic CSV pagination: query.paginationParam blank means no
+// pagination (matches the blank-means-off convention already used for
+// responseRootPath/paginationPageInfoPath elsewhere in this file).
+function buildCsvPagination(query) {
+  if (!query.paginationParam) {
+    return null;
+  }
+  const pageSize = Number(query.paginationPageSize);
+  if (!pageSize) {
+    throw new Error('Pagination page size is required when a pagination parameter name is set.');
+  }
+  return {
+    param: query.paginationParam,
+    style: query.paginationStyle === 'page' ? 'page' : 'offset',
+    pageSize,
+    start: query.paginationStart ? Number(query.paginationStart) : 0,
+  };
+}
+
+// smw-ask pagination reuses whatever limit=/offset= the Ask query
+// itself already specifies (SMW's own convention, already recognized
+// by buildAskUrl.js as top-level params) rather than asking for a
+// redundant separate page-size field - there's no way to derive a
+// sensible default page size without one, so a missing limit= is a
+// hard error rather than a silent guess.
+function buildSmwAskPagination(askQueryText) {
+  const { parameters } = parseAskQuery(askQueryText);
+  const limitParam = parameters.find((p) => p.key === 'limit');
+  if (!limitParam) {
+    throw new Error('smw-ask pagination requires a limit= parameter in the Ask query.');
+  }
+  const offsetParam = parameters.find((p) => p.key === 'offset');
+  return {
+    param: 'offset',
+    style: 'offset',
+    pageSize: Number(limitParam.value),
+    start: offsetParam ? Number(offsetParam.value) : 0,
   };
 }
 
@@ -70,10 +111,15 @@ function buildCsvJob(query, endpoint, method, body, auth) {
  * (query.smwAskQuery, parsed by buildSpecialAskUrlFromQuery - see that
  * file's own doc comment) rather than reading query.endpoint directly
  * - always a GET with no body, so Method/Payload never apply here.
+ * Both CSV-flavored formats support offset/page-based pagination (see
+ * ImportCsvClient.run's own doc comment) - query.paginationParam for
+ * 'csv' (blank means no pagination), query.smwPaginate for 'smw-ask'
+ * (deriving its page size/start from the Ask query's own limit=/
+ * offset= rather than a redundant separate field).
  * Every other query - responseFormat undefined/'json', true of every
  * query saved before this option existed - keeps today's ImportJsonClient
  * path unchanged.
- * @param {{id: string, connectionId: string, endpoint: string, method?: string, payload?: string, responseFormat?: string, smwEndpoint?: string, smwAskQuery?: string, variables?: Array<{name: string, value: string}>, importJsonQuery?: string, importJsonOptions?: string[], responseRootPath?: string, expandArraysAsColumns?: boolean, paginationPageInfoPath?: string, paginationCursorVariable?: string, destination: string}} query
+ * @param {{id: string, connectionId: string, endpoint: string, method?: string, payload?: string, responseFormat?: string, paginationParam?: string, paginationStyle?: string, paginationPageSize?: number, paginationStart?: number, smwEndpoint?: string, smwAskQuery?: string, smwPaginate?: boolean, variables?: Array<{name: string, value: string}>, importJsonQuery?: string, importJsonOptions?: string[], responseRootPath?: string, expandArraysAsColumns?: boolean, paginationPageInfoPath?: string, paginationCursorVariable?: string, destination: string}} query
  * @param {object} connection The connection config query.connectionId refers to.
  * @param {{user: GoogleAppsScript.Properties.Properties, script: GoogleAppsScript.Properties.Properties}} stores
  * @returns {{id: string, name: string, client: ImportJsonClient|ImportCsvClient, queryDef: object, transform: Function, destination: string}}
@@ -82,12 +128,20 @@ function buildJob(query, connection, stores) {
   const auth = buildAuth(connection, stores);
 
   if (query.responseFormat === 'csv') {
-    return buildCsvJob(query, query.endpoint, query.method || 'GET', query.payload || null, auth);
+    return buildCsvJob(
+      query,
+      query.endpoint,
+      query.method || 'GET',
+      query.payload || null,
+      auth,
+      buildCsvPagination(query)
+    );
   }
 
   if (query.responseFormat === 'smw-ask') {
     const endpoint = buildSpecialAskUrlFromQuery(query.smwEndpoint, query.smwAskQuery || '');
-    return buildCsvJob(query, endpoint, 'GET', null, auth);
+    const pagination = query.smwPaginate ? buildSmwAskPagination(query.smwAskQuery || '') : null;
+    return buildCsvJob(query, endpoint, 'GET', null, auth, pagination);
   }
 
   const client = new ImportJsonClient({ id: query.id, baseEndpoint: query.endpoint, auth });

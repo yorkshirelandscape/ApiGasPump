@@ -266,7 +266,7 @@ describe('buildJob', () => {
       const built = job.queryDef.buildRequest();
 
       expect(job.queryDef.method).toBe('GET');
-      expect(built).toEqual({ body: null });
+      expect(built).toEqual({ body: null, pagination: null });
     });
 
     it('threads payload through as the csv body untouched (no GraphQL variables envelope)', () => {
@@ -307,6 +307,71 @@ describe('buildJob', () => {
         ['a', 'b'],
         ['1', '2'],
       ]);
+    });
+
+    it('threads paginationParam/Style/PageSize/Start through to the pagination config', () => {
+      const query = {
+        id: 'query-csv-5',
+        connectionId: 'conn-1',
+        endpoint: 'https://example.com/w/index.php',
+        responseFormat: 'csv',
+        paginationParam: 'page',
+        paginationStyle: 'page',
+        paginationPageSize: 50,
+        paginationStart: 1,
+        destination: 'Dest',
+      };
+      const connection = { id: 'conn-1', authType: 'none' };
+
+      const built = buildJob(query, connection, stores).queryDef.buildRequest();
+
+      expect(built.pagination).toEqual({ param: 'page', style: 'page', pageSize: 50, start: 1 });
+    });
+
+    it('leaves pagination null when paginationParam is blank, defaulting style to offset and start to 0', () => {
+      const query = {
+        id: 'query-csv-6',
+        connectionId: 'conn-1',
+        endpoint: 'https://example.com/w/index.php',
+        responseFormat: 'csv',
+        destination: 'Dest',
+      };
+      const connection = { id: 'conn-1', authType: 'none' };
+
+      const built = buildJob(query, connection, stores).queryDef.buildRequest();
+
+      expect(built.pagination).toBeNull();
+    });
+
+    it('defaults paginationStyle to offset and paginationStart to 0 when only paginationParam/PageSize are set', () => {
+      const query = {
+        id: 'query-csv-7',
+        connectionId: 'conn-1',
+        endpoint: 'https://example.com/w/index.php',
+        responseFormat: 'csv',
+        paginationParam: 'offset',
+        paginationPageSize: 100,
+        destination: 'Dest',
+      };
+      const connection = { id: 'conn-1', authType: 'none' };
+
+      const built = buildJob(query, connection, stores).queryDef.buildRequest();
+
+      expect(built.pagination).toEqual({ param: 'offset', style: 'offset', pageSize: 100, start: 0 });
+    });
+
+    it('throws a clear error when paginationParam is set but paginationPageSize is missing', () => {
+      const query = {
+        id: 'query-csv-8',
+        connectionId: 'conn-1',
+        endpoint: 'https://example.com/w/index.php',
+        responseFormat: 'csv',
+        paginationParam: 'offset',
+        destination: 'Dest',
+      };
+      const connection = { id: 'conn-1', authType: 'none' };
+
+      expect(() => buildJob(query, connection, stores)).toThrow(/Pagination page size is required/);
     });
   });
 
@@ -407,6 +472,73 @@ describe('buildJob', () => {
         ['a', 'b'],
         ['1', '2'],
       ]);
+    });
+
+    it("derives pagination pageSize/start from the Ask query's own limit=/offset= when smwPaginate is true", () => {
+      const query = {
+        id: 'query-smw-6',
+        connectionId: 'conn-1',
+        smwEndpoint: 'https://example.org/w/index.php',
+        smwAskQuery: '[[Category::Foo]]\n|limit=250\n|offset=50',
+        smwPaginate: true,
+        responseFormat: 'smw-ask',
+        destination: 'Dest',
+      };
+      const connection = { id: 'conn-1', authType: 'none' };
+
+      const built = buildJob(query, connection, stores).queryDef.buildRequest();
+
+      expect(built.pagination).toEqual({ param: 'offset', style: 'offset', pageSize: 250, start: 50 });
+    });
+
+    it('defaults start to 0 when the Ask query has limit= but no offset=', () => {
+      const query = {
+        id: 'query-smw-7',
+        connectionId: 'conn-1',
+        smwEndpoint: 'https://example.org/w/index.php',
+        smwAskQuery: '[[Category::Foo]]\n|limit=250',
+        smwPaginate: true,
+        responseFormat: 'smw-ask',
+        destination: 'Dest',
+      };
+      const connection = { id: 'conn-1', authType: 'none' };
+
+      const built = buildJob(query, connection, stores).queryDef.buildRequest();
+
+      expect(built.pagination).toEqual({ param: 'offset', style: 'offset', pageSize: 250, start: 0 });
+    });
+
+    it('leaves pagination null when smwPaginate is not set', () => {
+      const query = {
+        id: 'query-smw-8',
+        connectionId: 'conn-1',
+        smwEndpoint: 'https://example.org/w/index.php',
+        smwAskQuery: '[[Category::Foo]]\n|limit=250',
+        responseFormat: 'smw-ask',
+        destination: 'Dest',
+      };
+      const connection = { id: 'conn-1', authType: 'none' };
+
+      const built = buildJob(query, connection, stores).queryDef.buildRequest();
+
+      expect(built.pagination).toBeNull();
+    });
+
+    it('throws a clear error when smwPaginate is true but the Ask query has no limit=', () => {
+      const query = {
+        id: 'query-smw-9',
+        connectionId: 'conn-1',
+        smwEndpoint: 'https://example.org/w/index.php',
+        smwAskQuery: '[[Category::Foo]]',
+        smwPaginate: true,
+        responseFormat: 'smw-ask',
+        destination: 'Dest',
+      };
+      const connection = { id: 'conn-1', authType: 'none' };
+
+      expect(() => buildJob(query, connection, stores)).toThrow(
+        /smw-ask pagination requires a limit= parameter in the Ask query/
+      );
     });
   });
 });
