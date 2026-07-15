@@ -558,11 +558,9 @@
         <button type="button" onclick="copyToClipboard('oauth2CallbackUriFooter', this)">Copy</button>
       </div>
       <div class="callback-uri-row">
-        <button type="button" id="exportConfigurationButton">Export configuration...</button>
-        <button type="button" id="importConfigurationButton">Import configuration...</button>
-      </div>
-      <div class="callback-uri-row">
-        <button type="button" id="generateWrapperCodeButton">Generate Code.gs wrappers...</button>
+        <strong>Configuration:</strong>
+        <button type="button" id="exportConfigurationButton">Export</button>
+        <button type="button" id="importConfigurationButton">Import</button>
       </div>
     </div>
 
@@ -962,14 +960,6 @@
       function hideExportResult() {
         byId('exportResult').style.display = 'none';
         byId('exportResultBlob').value = '';
-      }
-
-      function generateWrapperCodeClicked() {
-        google.script.run
-          .withFailureHandler(function (error) {
-            window.alert('Could not generate wrapper code: ' + (error.message || error));
-          })
-          .depositWrapperCode();
       }
 
       function exportConnectionClicked(id) {
@@ -1673,7 +1663,6 @@
       byId('exportResultCloseButton').addEventListener('click', hideExportResult);
       byId('exportConfigurationButton').addEventListener('click', exportConfigurationClicked);
       byId('importConfigurationButton').addEventListener('click', importConfigurationClicked);
-      byId('generateWrapperCodeButton').addEventListener('click', generateWrapperCodeClicked);
       byId('conn-saveButton').addEventListener('click', saveConnectionClicked);
       byId('conn-cancelButton').addEventListener('click', cancelConnectionForm);
       byId('conn-authType').addEventListener('change', onAuthTypeChanged);
