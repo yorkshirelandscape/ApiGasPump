@@ -11,6 +11,7 @@ import {
   saveConnection,
   setConnectionSecret,
 } from './connections.js';
+import { generateWrapperCode } from './generateWrapperCode.js';
 import {
   onOpen,
   refreshApiData,
@@ -57,7 +58,7 @@ import {
 function createApiGasPump(scriptProperties, userProperties, scriptId) {
   const stores = { script: scriptProperties, user: userProperties };
 
-  return {
+  const pump = {
     // Connections
     listConnections: () => listConnections(stores),
     saveConnection: (config) => saveConnection(config, stores),
@@ -115,6 +116,19 @@ function createApiGasPump(scriptProperties, userProperties, scriptId) {
     refreshQuery4: () => refreshQuery4(stores, scriptId),
     refreshQuery5: () => refreshQuery5(stores, scriptId),
   };
+
+  // Only possible once pump itself fully exists (this line has to come
+  // after the object literal above, not inside it) - lets the
+  // generator introspect the complete, real pump surface, including
+  // this method itself. That means the very first Code.gs bootstrap a
+  // consuming project ever hand-writes (just enough to open the
+  // Configuration sidebar) is also the last one they ever need to
+  // hand-write - every later regeneration, including after a library
+  // upgrade adds new methods, can be triggered from that same
+  // already-generated wrapper.
+  pump.generateWrapperCode = () => generateWrapperCode(pump);
+
+  return pump;
 }
 
 export { createApiGasPump };

@@ -81,6 +81,18 @@ describe('createApiGasPump', () => {
     );
   });
 
+  it('exposes generateWrapperCode, producing one wrapper per real pump method including itself', () => {
+    const code = pump.generateWrapperCode();
+
+    expect(code).toContain('var pump = createApiGasPump(');
+    expect(code).toContain('function saveConnection(config) { return pump.saveConnection(config); }');
+    expect(code).toContain('function generateWrapperCode() { return pump.generateWrapperCode(); }');
+    Object.keys(pump).forEach((name) => {
+      expect(code).toContain(`pump.${name}(`);
+    });
+    expect(() => new Function(code)).not.toThrow();
+  });
+
   it('binds stores into showStatusDialog too, so it can list connections/queries live', () => {
     pump.showStatusDialog();
 

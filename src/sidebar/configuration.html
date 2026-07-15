@@ -236,6 +236,13 @@
         <button type="button" id="exportResultCloseButton">Close</button>
       </div>
 
+      <div id="wrapperCodeResult" style="display: none">
+        <div class="field-note">Paste this into your Code.gs (replaces any wrapper functions already there):</div>
+        <textarea id="wrapperCodeBlob" readonly rows="10"></textarea>
+        <button type="button" onclick="copyToClipboard('wrapperCodeBlob', this)">Copy</button>
+        <button type="button" id="wrapperCodeCloseButton">Close</button>
+      </div>
+
       <div class="tabs">
         <button id="tab-queries" class="tab-button active" type="button">Queries</button>
         <button id="tab-connections" class="tab-button" type="button">Connections</button>
@@ -560,6 +567,9 @@
       <div class="callback-uri-row">
         <button type="button" id="exportConfigurationButton">Export configuration...</button>
         <button type="button" id="importConfigurationButton">Import configuration...</button>
+      </div>
+      <div class="callback-uri-row">
+        <button type="button" id="generateWrapperCodeButton">Generate Code.gs wrappers...</button>
       </div>
     </div>
 
@@ -959,6 +969,25 @@
       function hideExportResult() {
         byId('exportResult').style.display = 'none';
         byId('exportResultBlob').value = '';
+      }
+
+      function showWrapperCodeResult(code) {
+        byId('wrapperCodeBlob').value = code;
+        byId('wrapperCodeResult').style.display = 'block';
+      }
+
+      function hideWrapperCodeResult() {
+        byId('wrapperCodeResult').style.display = 'none';
+        byId('wrapperCodeBlob').value = '';
+      }
+
+      function generateWrapperCodeClicked() {
+        google.script.run
+          .withSuccessHandler(showWrapperCodeResult)
+          .withFailureHandler(function (error) {
+            window.alert('Could not generate wrapper code: ' + (error.message || error));
+          })
+          .generateWrapperCode();
       }
 
       function exportConnectionClicked(id) {
@@ -1662,6 +1691,8 @@
       byId('exportResultCloseButton').addEventListener('click', hideExportResult);
       byId('exportConfigurationButton').addEventListener('click', exportConfigurationClicked);
       byId('importConfigurationButton').addEventListener('click', importConfigurationClicked);
+      byId('wrapperCodeCloseButton').addEventListener('click', hideWrapperCodeResult);
+      byId('generateWrapperCodeButton').addEventListener('click', generateWrapperCodeClicked);
       byId('conn-saveButton').addEventListener('click', saveConnectionClicked);
       byId('conn-cancelButton').addEventListener('click', cancelConnectionForm);
       byId('conn-authType').addEventListener('change', onAuthTypeChanged);
