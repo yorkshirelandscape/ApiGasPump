@@ -11,6 +11,7 @@ import {
   saveConnection,
   setConnectionSecret,
 } from './connections.js';
+import { depositWrapperCode } from './depositWrapperCode.js';
 import { generateWrapperCode } from './generateWrapperCode.js';
 import {
   onOpen,
@@ -127,6 +128,11 @@ function createApiGasPump(scriptProperties, userProperties, scriptId) {
   // upgrade adds new methods, can be triggered from that same
   // already-generated wrapper.
   pump.generateWrapperCode = () => generateWrapperCode(pump);
+  // Same self-reference requirement as the line above (needs the
+  // complete pump) - writes the generated snippet into a Sheet instead
+  // of returning it, so it's reachable even before the sidebar is (see
+  // depositWrapperCode.js's own doc comment for why).
+  pump.depositWrapperCode = () => depositWrapperCode(generateWrapperCode(pump));
 
   return pump;
 }

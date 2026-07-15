@@ -123,12 +123,18 @@ function createHtmlServiceStub() {
 // that predates this - see resolveQueryDestination's tests for the
 // positioned/multi-cell use).
 function createRangeStub({ row = 1, col = 1, numRows = 1, numColumns = 1 } = {}) {
-  return {
+  const range = {
     offset: jest.fn(() => createRangeStub()),
     isBlank: jest.fn(() => true),
     clear: jest.fn(),
     setValues: jest.fn(),
-    setValue: jest.fn(),
+    // Chainable, like the real Range methods - lets code under test
+    // fluently call e.g. .setValue(x).setFontFamily(y).setWrap(true)
+    // the way real GAS Range methods do.
+    setValue: jest.fn(() => range),
+    setFontFamily: jest.fn(() => range),
+    setWrap: jest.fn(() => range),
+    activate: jest.fn(() => range),
     getNumRows: jest.fn(() => numRows),
     getNumColumns: jest.fn(() => numColumns),
     getRow: jest.fn(() => row),
@@ -138,6 +144,7 @@ function createRangeStub({ row = 1, col = 1, numRows = 1, numColumns = 1 } = {})
     // selection returns that selection's own top-left absolute cell.
     getCell: jest.fn((r, c) => createRangeStub({ row: row + r - 1, col: col + c - 1 })),
   };
+  return range;
 }
 
 /**
@@ -151,15 +158,31 @@ function createRangeStub({ row = 1, col = 1, numRows = 1, numColumns = 1 } = {})
  */
 function createSpreadsheetAppStub({ activeRange, sheetNames = ['Sheet1'], uiAlertResponse = 'ok' } = {}) {
   const namedRanges = new Map();
+  // Which sheet names currently "exist" - starts from sheetNames but
+  // grows via insertSheet, so a test can create a sheet and then find
+  // it again via getSheetByName, same as real Sheets.
+  const existingSheetNames = new Set(sheetNames);
   // Memoized by name so repeated lookups (e.g. one in the code under
   // test, one in the test's own assertion) return the same mock
   // object, not a fresh jest.fn() each time.
   const sheets = new Map();
   const sheetStub = (name) => {
     if (!sheets.has(name)) {
+      // Memoized by "row,col" too - same reasoning as sheets themselves
+      // (see above): code under test and a test's own assertion both
+      // calling getRange(2, 1) need to see the same mock, not two
+      // independent ones that each think they were never called.
+      const ranges = new Map();
       sheets.set(name, {
         getName: () => name,
-        getRange: jest.fn((row, col) => createRangeStub({ row, col })),
+        getRange: jest.fn((row, col) => {
+          const key = `${row},${col}`;
+          if (!ranges.has(key)) {
+            ranges.set(key, createRangeStub({ row, col }));
+          }
+          return ranges.get(key);
+        }),
+        activate: jest.fn(),
       });
     }
     return sheets.get(name);
@@ -175,7 +198,12 @@ function createSpreadsheetAppStub({ activeRange, sheetNames = ['Sheet1'], uiAler
     setNamedRange: jest.fn((name, range) => namedRanges.set(name, range)),
     getActiveCell: jest.fn(() => createRangeStub()),
     getActiveSheet: jest.fn(() => sheetStub(sheetNames[0])),
-    getSheetByName: jest.fn((name) => (sheetNames.includes(name) ? sheetStub(name) : null)),
+    getSheetByName: jest.fn((name) => (existingSheetNames.has(name) ? sheetStub(name) : null)),
+    insertSheet: jest.fn((name) => {
+      existingSheetNames.add(name);
+      return sheetStub(name);
+    }),
+    setActiveSheet: jest.fn(),
     getActiveRange: jest.fn(() => (activeRange ? createRangeStub(activeRange) : createRangeStub())),
     toast: jest.fn(),
   };

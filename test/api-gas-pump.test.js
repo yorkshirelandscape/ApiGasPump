@@ -93,6 +93,18 @@ describe('createApiGasPump', () => {
     expect(() => new Function(code)).not.toThrow();
   });
 
+  it('exposes depositWrapperCode, writing generateWrapperCode output into a Sheet with a toast confirmation', () => {
+    const result = pump.depositWrapperCode();
+
+    expect(result).toEqual({ sheetName: 'ApiGasPump Setup', cell: 'A2' });
+    const sheet = stubs.SpreadsheetApp.getActiveSpreadsheet().getSheetByName('ApiGasPump Setup');
+    expect(sheet.getRange(2, 1).setValue).toHaveBeenCalledWith(expect.stringContaining('var pump = createApiGasPump('));
+    expect(sheet.getRange(2, 1).setValue).toHaveBeenCalledWith(
+      expect.stringContaining('function depositWrapperCode() { return pump.depositWrapperCode(); }')
+    );
+    expect(stubs.SpreadsheetApp.getActiveSpreadsheet().toast).toHaveBeenCalled();
+  });
+
   it('binds stores into showStatusDialog too, so it can list connections/queries live', () => {
     pump.showStatusDialog();
 
