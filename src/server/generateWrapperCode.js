@@ -101,12 +101,26 @@ function extractParamNames(fn) {
  * generated wrapper unconditionally, even for functions with no
  * meaningful return value - harmless, and avoids needing to know which
  * pump methods actually return something.
+ *
+ * The bootstrap line calls `ApiGasPump.createApiGasPump(...)`, not a
+ * bare `createApiGasPump(...)` - a library's exports are only reachable
+ * through whatever identifier the consuming project gave it when adding
+ * the dependency (Apps Script does not inject them as bare globals),
+ * and that identifier is a per-project choice this function - running
+ * inside the library itself - has no way to see. "ApiGasPump" is used
+ * as a default/example (it's this library's own project name, and the
+ * identifier Apps Script suggests by default when adding it), with a
+ * leading comment telling the user to substitute their own if they
+ * renamed it. Confirmed for real: a bare `createApiGasPump(...)` throws
+ * "createApiGasPump is not defined" when actually run from a consuming
+ * project - don't revert this back to the unprefixed form.
  * @param {object} pump A createApiGasPump(...) result.
  * @returns {string} The full snippet, ready to paste into Code.gs.
  */
 function generateWrapperCode(pump) {
   const bootstrap = [
-    'var pump = createApiGasPump(',
+    '// If you named this library dependency something other than "ApiGasPump" when adding it, replace that below.',
+    'var pump = ApiGasPump.createApiGasPump(',
     '  PropertiesService.getScriptProperties(),',
     '  PropertiesService.getUserProperties(),',
     '  ScriptApp.getScriptId()',

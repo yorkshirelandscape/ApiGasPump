@@ -76,7 +76,7 @@ describe('generateWrapperCode', () => {
 
     const code = generateWrapperCode(pump);
 
-    expect(code).toContain('var pump = createApiGasPump(');
+    expect(code).toContain('var pump = ApiGasPump.createApiGasPump(');
     expect(code).toContain('PropertiesService.getScriptProperties(),');
     expect(code).toContain('PropertiesService.getUserProperties(),');
     expect(code).toContain('ScriptApp.getScriptId()');

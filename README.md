@@ -99,7 +99,8 @@ A freshly-copied consuming project has never been authorized, and `onOpen()` - a
 Either way, the only Code.gs a brand-new copy needs to start with is the minimal bootstrap plus this one wrapper:
 
 ```javascript
-var pump = createApiGasPump(
+// If you named this library dependency something other than "ApiGasPump" when adding it, replace that below.
+var pump = ApiGasPump.createApiGasPump(
   PropertiesService.getScriptProperties(),
   PropertiesService.getUserProperties(),
   ScriptApp.getScriptId()

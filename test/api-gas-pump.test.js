@@ -84,7 +84,7 @@ describe('createApiGasPump', () => {
   it('exposes generateWrapperCode, producing one wrapper per real pump method including itself', () => {
     const code = pump.generateWrapperCode();
 
-    expect(code).toContain('var pump = createApiGasPump(');
+    expect(code).toContain('var pump = ApiGasPump.createApiGasPump(');
     expect(code).toContain('function saveConnection(config) { return pump.saveConnection(config); }');
     expect(code).toContain('function generateWrapperCode() { return pump.generateWrapperCode(); }');
     Object.keys(pump).forEach((name) => {
@@ -98,7 +98,9 @@ describe('createApiGasPump', () => {
 
     expect(result).toEqual({ sheetName: 'ApiGasPump Setup', cell: 'A2' });
     const sheet = stubs.SpreadsheetApp.getActiveSpreadsheet().getSheetByName('ApiGasPump Setup');
-    expect(sheet.getRange(2, 1).setValue).toHaveBeenCalledWith(expect.stringContaining('var pump = createApiGasPump('));
+    expect(sheet.getRange(2, 1).setValue).toHaveBeenCalledWith(
+      expect.stringContaining('var pump = ApiGasPump.createApiGasPump(')
+    );
     expect(sheet.getRange(2, 1).setValue).toHaveBeenCalledWith(
       expect.stringContaining('function depositWrapperCode() { return pump.depositWrapperCode(); }')
     );
