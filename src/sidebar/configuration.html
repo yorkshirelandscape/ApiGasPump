@@ -317,15 +317,12 @@
 
         <fieldset id="query-form" style="display: none">
           <legend id="query-formLegend">Add query</legend>
-          <label
-            >Name <span class="required-marker">*</span><input id="query-name" type="text"
-          /></label>
           <label>
-            Connection
+            Connection <span class="required-marker">*</span>
             <select id="query-connectionId"></select>
           </label>
           <label>
-            Response format
+            Response format <span class="required-marker">*</span>
             <button
               type="button"
               class="hint-toggle"
@@ -334,12 +331,17 @@
               ?</button
             >
             <select id="query-responseFormat">
+              <option value="">-- Select a response format --</option>
               <option value="json">JSON</option>
               <option value="csv">CSV</option>
               <option value="smw-ask">Semantic MediaWiki Ask</option>
             </select>
           </label>
-          <div id="query-endpointFields">
+          <div id="query-detailFields">
+            <label
+              >Name <span class="required-marker">*</span><input id="query-name" type="text"
+            /></label>
+            <div id="query-endpointFields">
             <label
               >Endpoint URL <span class="required-marker">*</span
               ><input id="query-endpoint" type="text" placeholder="https://api.example.com/graphql"
@@ -483,11 +485,12 @@
             ><input id="query-destination" type="text" placeholder="MyQueryData or B7 or Sheet2!B7"
           /></label>
 
-          <div style="margin-top: 10px">
-            <button id="query-saveButton" type="button">Save</button>
-            <button id="query-cancelButton" type="button">Cancel</button>
+            <div style="margin-top: 10px">
+              <button id="query-saveButton" type="button">Save</button>
+              <button id="query-cancelButton" type="button">Cancel</button>
+            </div>
+            <div id="query-formError" class="error"></div>
           </div>
-          <div id="query-formError" class="error"></div>
         </fieldset>
       </div>
     </div>
@@ -970,6 +973,10 @@
       function populateConnectionPicker() {
         var select = byId('query-connectionId');
         select.innerHTML = '';
+        var placeholder = document.createElement('option');
+        placeholder.value = '';
+        placeholder.textContent = '-- Select a connection --';
+        select.appendChild(placeholder);
         connectionsForPicker.forEach(function (connection) {
           var option = document.createElement('option');
           option.value = connection.id;
@@ -1137,14 +1144,35 @@
         byId('query-smwAskFields').style.display = responseFormat === 'smw-ask' ? 'block' : 'none';
       }
 
+      // Per the user: seeing every field (including format-specific
+      // ones) before Connection/Response format are even chosen made
+      // the form feel like a wall of irrelevant fields - both are
+      // required up front, with everything else (including Name)
+      // hidden until both have a real value. Wired to the change event
+      // on both selects, so re-selecting either placeholder option
+      // (blank) re-hides the rest just as naturally as picking a real
+      // value reveals it.
+      function showQueryDetailFields() {
+        var hasConnection = byId('query-connectionId').value !== '';
+        var hasResponseFormat = byId('query-responseFormat').value !== '';
+        byId('query-detailFields').style.display = hasConnection && hasResponseFormat ? 'block' : 'none';
+      }
+
+      function onConnectionIdChanged() {
+        showQueryDetailFields();
+      }
+
       function onResponseFormatChanged() {
         showResponseFormatFields();
+        showQueryDetailFields();
       }
 
       function resetQueryForm() {
         byId('query-name').value = '';
-        byId('query-responseFormat').value = 'json';
+        byId('query-connectionId').value = '';
+        byId('query-responseFormat').value = '';
         showResponseFormatFields();
+        showQueryDetailFields();
         byId('query-apiStyle').value = 'rest';
         showApiStyleFields();
         byId('query-endpoint').value = '';
@@ -1165,9 +1193,6 @@
         byId('query-destination').value = '';
         byId('query-formError').textContent = '';
         editingQueryOriginalDestination = null;
-        if (connectionsForPicker.length > 0) {
-          byId('query-connectionId').value = connectionsForPicker[0].id;
-        }
       }
 
       function startAddQuery() {
@@ -1207,6 +1232,10 @@
             : 'rest';
         showApiStyleFields();
         byId('query-connectionId').value = query.connectionId;
+        // Editing an already-saved query means Connection/Response
+        // format are already known-good - reveal the rest immediately
+        // rather than making the user re-pick them.
+        showQueryDetailFields();
         byId('query-endpoint').value = query.endpoint || '';
         byId('query-method').value = query.method || 'GET';
         byId('query-payload').value = query.payload || '';
@@ -1268,6 +1297,14 @@
           config.id = editingQueryId;
         }
 
+        if (!config.connectionId) {
+          byId('query-formError').textContent = 'Connection is required.';
+          return;
+        }
+        if (!config.responseFormat) {
+          byId('query-formError').textContent = 'Response format is required.';
+          return;
+        }
         if (!config.name) {
           byId('query-formError').textContent = 'Name is required.';
           return;
@@ -1551,6 +1588,7 @@
       byId('query-cancelButton').addEventListener('click', cancelQueryForm);
       byId('query-apiStyle').addEventListener('change', onApiStyleChanged);
       byId('query-responseFormat').addEventListener('change', onResponseFormatChanged);
+      byId('query-connectionId').addEventListener('change', onConnectionIdChanged);
       byId('query-addVariableButton').addEventListener('click', function () {
         addVariableRow();
       });
