@@ -1,5 +1,6 @@
 import { ImportCsvClient } from '../src/server/api/ImportCsvClient.js';
 import { ImportJsonClient } from '../src/server/api/ImportJsonClient.js';
+import { ImportXmlClient } from '../src/server/api/ImportXmlClient.js';
 import { buildJob } from '../src/server/queries/buildJob.js';
 import { installGasStubs, makeStores } from './gas-stubs.js';
 
@@ -539,6 +540,91 @@ describe('buildJob', () => {
       expect(() => buildJob(query, connection, stores)).toThrow(
         /smw-ask pagination requires a limit= parameter in the Ask query/
       );
+    });
+  });
+
+  describe('responseFormat: xml', () => {
+    function xmlElement(name, { children = [], text = '' } = {}) {
+      return {
+        getName: () => name,
+        getChildren: () => children,
+        getText: () => text,
+      };
+    }
+
+    it('builds a job whose client is an ImportXmlClient bound to the query endpoint and connection auth', () => {
+      const query = {
+        id: 'query-xml-1',
+        connectionId: 'conn-1',
+        endpoint: 'https://example.com/feed.xml',
+        responseFormat: 'xml',
+        xmlRecordPath: 'channel/item',
+        destination: 'MyDest',
+      };
+      const connection = { id: 'conn-1', authType: 'none' };
+
+      const job = buildJob(query, connection, stores);
+
+      expect(job.id).toBe('query-xml-1');
+      expect(job.destination).toBe('MyDest');
+      expect(job.client).toBeInstanceOf(ImportXmlClient);
+      expect(job.client.baseEndpoint).toBe('https://example.com/feed.xml');
+    });
+
+    it("the job's queryDef.buildRequest passes through method/payload/xmlRecordPath, defaulting method to GET", () => {
+      const query = {
+        id: 'query-xml-2',
+        connectionId: 'conn-1',
+        endpoint: 'https://example.com/feed.xml',
+        responseFormat: 'xml',
+        xmlRecordPath: 'entry',
+        destination: 'Dest',
+      };
+      const connection = { id: 'conn-1', authType: 'none' };
+
+      const job = buildJob(query, connection, stores);
+      const built = job.queryDef.buildRequest();
+
+      expect(job.queryDef.method).toBe('GET');
+      expect(built).toEqual({ body: null, recordPath: 'entry' });
+    });
+
+    it('defaults recordPath to an empty string when xmlRecordPath is absent', () => {
+      const query = {
+        id: 'query-xml-3',
+        connectionId: 'conn-1',
+        endpoint: 'https://example.com/feed.xml',
+        responseFormat: 'xml',
+        destination: 'Dest',
+      };
+      const connection = { id: 'conn-1', authType: 'none' };
+
+      const built = buildJob(query, connection, stores).queryDef.buildRequest();
+
+      expect(built.recordPath).toBe('');
+    });
+
+    it("the xml job's transform unwraps ImportXmlClient's single-page result", () => {
+      const feed = {
+        getRootElement: () =>
+          xmlElement('feed', { children: [xmlElement('entry', { children: [xmlElement('title', { text: 'A' })] })] }),
+      };
+      const stubs = installGasStubs({ xmlDocument: feed });
+      const xmlStores = makeStores(stubs);
+      const query = {
+        id: 'query-xml-4',
+        connectionId: 'conn-1',
+        endpoint: 'https://example.com/feed.xml',
+        responseFormat: 'xml',
+        xmlRecordPath: 'entry',
+        destination: 'Dest',
+      };
+      const connection = { id: 'conn-1', authType: 'none' };
+
+      const job = buildJob(query, connection, xmlStores);
+      const pages = job.client.run(job.queryDef, {});
+
+      expect(job.transform(pages)).toEqual([['title'], ['A']]);
     });
   });
 });

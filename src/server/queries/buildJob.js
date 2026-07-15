@@ -1,5 +1,6 @@
 import { ImportCsvClient } from '../api/ImportCsvClient.js';
 import { ImportJsonClient } from '../api/ImportJsonClient.js';
+import { ImportXmlClient } from '../api/ImportXmlClient.js';
 import { buildAuth } from '../connections/buildAuth.js';
 import { buildSpecialAskUrlFromQuery, parseAskQuery } from './buildAskUrl.js';
 
@@ -116,13 +117,17 @@ function buildSmwAskPagination(askQueryText) {
  * 'csv' (blank means no pagination), query.smwPaginate for 'smw-ask'
  * (deriving its page size/start from the Ask query's own limit=/
  * offset= rather than a redundant separate field).
+ * query.responseFormat === 'xml' picks ImportXmlClient - a hand-typed
+ * endpoint like 'csv', plus query.xmlRecordPath telling it which
+ * repeating element represents one row (see that client's own doc
+ * comment). No pagination support for xml in v1.
  * Every other query - responseFormat undefined/'json', true of every
  * query saved before this option existed - keeps today's ImportJsonClient
  * path unchanged.
- * @param {{id: string, connectionId: string, endpoint: string, method?: string, payload?: string, responseFormat?: string, paginationParam?: string, paginationStyle?: string, paginationPageSize?: number, paginationStart?: number, smwEndpoint?: string, smwAskQuery?: string, smwPaginate?: boolean, variables?: Array<{name: string, value: string}>, importJsonQuery?: string, importJsonOptions?: string[], responseRootPath?: string, expandArraysAsColumns?: boolean, paginationPageInfoPath?: string, paginationCursorVariable?: string, destination: string}} query
+ * @param {{id: string, connectionId: string, endpoint: string, method?: string, payload?: string, responseFormat?: string, paginationParam?: string, paginationStyle?: string, paginationPageSize?: number, paginationStart?: number, smwEndpoint?: string, smwAskQuery?: string, smwPaginate?: boolean, xmlRecordPath?: string, variables?: Array<{name: string, value: string}>, importJsonQuery?: string, importJsonOptions?: string[], responseRootPath?: string, expandArraysAsColumns?: boolean, paginationPageInfoPath?: string, paginationCursorVariable?: string, destination: string}} query
  * @param {object} connection The connection config query.connectionId refers to.
  * @param {{user: GoogleAppsScript.Properties.Properties, script: GoogleAppsScript.Properties.Properties}} stores
- * @returns {{id: string, name: string, client: ImportJsonClient|ImportCsvClient, queryDef: object, transform: Function, destination: string}}
+ * @returns {{id: string, name: string, client: ImportJsonClient|ImportCsvClient|ImportXmlClient, queryDef: object, transform: Function, destination: string}}
  */
 function buildJob(query, connection, stores) {
   const auth = buildAuth(connection, stores);
@@ -142,6 +147,21 @@ function buildJob(query, connection, stores) {
     const endpoint = buildSpecialAskUrlFromQuery(query.smwEndpoint, query.smwAskQuery || '');
     const pagination = query.smwPaginate ? buildSmwAskPagination(query.smwAskQuery || '') : null;
     return buildCsvJob(query, endpoint, 'GET', null, auth, pagination);
+  }
+
+  if (query.responseFormat === 'xml') {
+    return {
+      id: query.id,
+      name: query.name,
+      client: new ImportXmlClient({ id: query.id, baseEndpoint: query.endpoint, auth }),
+      queryDef: {
+        id: query.id,
+        method: query.method || 'GET',
+        buildRequest: () => ({ body: query.payload || null, recordPath: query.xmlRecordPath || '' }),
+      },
+      transform: (pages) => pages[0],
+      destination: query.destination,
+    };
   }
 
   const client = new ImportJsonClient({ id: query.id, baseEndpoint: query.endpoint, auth });

@@ -268,9 +268,37 @@ function createUtilitiesStub() {
 }
 
 /**
+ * @param {*|Function} [document] What XmlService.parse() should
+ *   return - a pre-built fake Document (see
+ *   test/import-xml-client.test.js's own element()/document()
+ *   helpers), not a real string-to-tree parser. Deliberately not
+ *   reimplemented here either - ImportXmlClient trusts the real
+ *   XmlService directly rather than hand-rolling XML parsing (unlike
+ *   parseCsv), so nothing in this codebase needs a working fake
+ *   parser, only a stand-in for whatever tree a real parse would have
+ *   produced from given XML text. Pass a function instead of a plain
+ *   document to simulate a genuine parse failure (it's called with the
+ *   fetched text and can throw, matching what a real malformed
+ *   response would do).
+ */
+function createXmlServiceStub(document) {
+  return {
+    parse: jest.fn((text) => {
+      if (typeof document === 'function') {
+        return document(text);
+      }
+      if (!document) {
+        throw new Error('XmlService stub: no document configured - pass overrides.xmlDocument to installGasStubs.');
+      }
+      return document;
+    }),
+  };
+}
+
+/**
  * Installs minimal GAS global stubs for a test. Call in beforeEach so
  * each test gets fresh, isolated state.
- * @param {{urlFetchResponses?: Array, oauth2?: object, importJsonRows?: Array<Array<*>>, activeRange?: object, sheetNames?: Array<string>, uiAlertResponse?: string}} [overrides]
+ * @param {{urlFetchResponses?: Array, oauth2?: object, importJsonRows?: Array<Array<*>>, activeRange?: object, sheetNames?: Array<string>, uiAlertResponse?: string, xmlDocument?: *}} [overrides]
  * @returns {object} The installed stubs, for making assertions against.
  */
 function installGasStubs(overrides = {}) {
@@ -288,6 +316,7 @@ function installGasStubs(overrides = {}) {
     Logger: createLoggerStub(),
     Utilities: createUtilitiesStub(),
     ImportJSON: createImportJsonStub(overrides.importJsonRows),
+    XmlService: createXmlServiceStub(overrides.xmlDocument),
   };
   Object.assign(globalThis, stubs);
   return stubs;

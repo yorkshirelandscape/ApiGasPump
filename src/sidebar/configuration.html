@@ -326,7 +326,7 @@
             <button
               type="button"
               class="hint-toggle"
-              title="CSV: for APIs that hand back CSV directly (e.g. Semantic MediaWiki's Special:Ask with format=csv) - the response is used as-is, one row per line, no flattening options apply. Semantic MediaWiki Ask: builds a Special:Ask URL for you from conditions/printouts/parameters instead of a hand-typed endpoint."
+              title="CSV: for APIs that hand back CSV directly (e.g. Semantic MediaWiki's Special:Ask with format=csv) - the response is used as-is, one row per line, no flattening options apply. Semantic MediaWiki Ask: builds a Special:Ask URL for you from conditions/printouts/parameters instead of a hand-typed endpoint. XML: for APIs/feeds (RSS, Atom) that return XML - navigates to a repeating element and turns its child elements into columns."
             >
               ?</button
             >
@@ -335,6 +335,7 @@
               <option value="json">JSON</option>
               <option value="csv">CSV</option>
               <option value="smw-ask">Semantic MediaWiki Ask</option>
+              <option value="xml">XML</option>
             </select>
           </label>
           <div id="query-detailFields">
@@ -398,6 +399,18 @@
             <label
               >Pagination start value
               <input id="query-paginationStart" type="number" placeholder="0"
+            /></label>
+          </div>
+          <div id="query-xmlFields">
+            <label
+              >Record path <span class="required-marker">*</span>
+              <button
+                type="button"
+                class="hint-toggle"
+                title="Slash-separated path to the repeating element representing one row, e.g. channel/item for RSS 2.0 or entry for Atom. Matched by local element name only (namespaces are ignored). Its direct child elements become columns by name/text content - attributes aren't captured, so an Atom link (href attribute, no text) comes back empty."
+              >
+                ?</button
+              ><input id="query-xmlRecordPath" type="text" placeholder="channel/item"
             /></label>
           </div>
           <div id="query-smwAskFields">
@@ -1174,10 +1187,10 @@
 
       // Unlike apiStyle, responseFormat is a real persisted field.
       // json shows the JSON/ImportJSON section plus the raw
-      // Endpoint/Method/Payload fields; csv shows just the raw
+      // Endpoint/Method/Payload fields; csv/xml also use the raw
       // endpoint fields (none of the JSON-flattening options apply to
-      // an already-flat CSV response); smw-ask replaces the raw
-      // endpoint fields entirely with its own structured
+      // either) but need their own extra field(s); smw-ask replaces
+      // the raw endpoint fields entirely with its own structured
       // conditions/printouts/parameters, since its endpoint is always
       // computed, never hand-typed.
       function showResponseFormatFields() {
@@ -1185,9 +1198,11 @@
         byId('query-jsonFields').style.display = responseFormat === 'json' ? 'block' : 'none';
         byId('query-endpointFields').style.display = responseFormat === 'smw-ask' ? 'none' : 'block';
         // Pagination only applies to csv - json has its own GraphQL
-        // cursor pagination fields (inside jsonFields), and smw-ask has
-        // its own single "Paginate" checkbox (inside smwAskFields).
+        // cursor pagination fields (inside jsonFields), smw-ask has its
+        // own single "Paginate" checkbox (inside smwAskFields), and xml
+        // has no pagination support at all in v1.
         byId('query-csvPaginationFields').style.display = responseFormat === 'csv' ? 'block' : 'none';
+        byId('query-xmlFields').style.display = responseFormat === 'xml' ? 'block' : 'none';
         byId('query-smwAskFields').style.display = responseFormat === 'smw-ask' ? 'block' : 'none';
       }
 
@@ -1238,6 +1253,7 @@
         byId('query-paginationStyle').value = 'offset';
         byId('query-paginationPageSize').value = '';
         byId('query-paginationStart').value = '';
+        byId('query-xmlRecordPath').value = '';
         byId('query-smwEndpoint').value = '';
         byId('query-smwAskQuery').value = '';
         byId('query-smwPaginate').checked = false;
@@ -1307,6 +1323,7 @@
         byId('query-paginationStyle').value = query.paginationStyle === 'page' ? 'page' : 'offset';
         byId('query-paginationPageSize').value = query.paginationPageSize || '';
         byId('query-paginationStart').value = query.paginationStart || '';
+        byId('query-xmlRecordPath').value = query.xmlRecordPath || '';
         byId('query-smwEndpoint').value = query.smwEndpoint || '';
         byId('query-smwAskQuery').value = query.smwAskQuery || '';
         byId('query-smwPaginate').checked = Boolean(query.smwPaginate);
@@ -1351,6 +1368,7 @@
           paginationStyle: byId('query-paginationStyle').value,
           paginationPageSize: byId('query-paginationPageSize').value.trim(),
           paginationStart: byId('query-paginationStart').value.trim(),
+          xmlRecordPath: byId('query-xmlRecordPath').value.trim(),
           smwEndpoint: byId('query-smwEndpoint').value.trim(),
           smwAskQuery: byId('query-smwAskQuery').value,
           smwPaginate: byId('query-smwPaginate').checked,
@@ -1383,6 +1401,10 @@
         }
         if (config.responseFormat === 'csv' && config.paginationParam && !config.paginationPageSize) {
           byId('query-formError').textContent = 'Pagination page size is required when a pagination parameter name is set.';
+          return;
+        }
+        if (config.responseFormat === 'xml' && !config.xmlRecordPath) {
+          byId('query-formError').textContent = 'Record path is required.';
           return;
         }
         if (!rawDestination) {
