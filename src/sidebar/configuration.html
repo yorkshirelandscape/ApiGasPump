@@ -2,26 +2,87 @@
 <html>
   <head>
     <base target="_top" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Arsenal+SC&family=Lilex:wght@400;500&family=Montserrat:wght@400;500;600&family=Montserrat+Alternates:wght@500;600&display=swap"
+      rel="stylesheet"
+    />
     <style>
+      /* Google Orbit theme (dark variant) - see
+         ~/projects/resources/themes/google-orbit. Palette: Sky Blue
+         #4285F4 (primary/neutral actions, active tab, focus), Signal
+         Red #EA4335 (destructive actions, errors), Beacon Yellow
+         #FBBC05 (hint-toggle info dots), Growth Green #34A853 (Run
+         actions, "go"). Fonts: Arsenal SC for the brand mark,
+         Montserrat Alternates for headings/legends/tab labels,
+         Montserrat for body/form text, Lilex for code/monospace.
+         Spectral (the theme's long-form serif) isn't used - nothing in
+         this dense settings form is long-form prose. */
+      :root {
+        --agp-bg: #202124;
+        --agp-surface: #2a2b2e;
+        --agp-surface-alt: #313236;
+        --agp-text: #ffffff;
+        --agp-text-muted: rgba(255, 255, 255, 0.65);
+        --agp-border: rgba(255, 255, 255, 0.14);
+        --agp-blue: #4285f4;
+        --agp-red: #ea4335;
+        --agp-yellow: #fbbc05;
+        --agp-green: #34a853;
+      }
       html,
       body {
         height: 100%;
         margin: 0;
+        /* Lets the browser render native controls (checkboxes, select
+           dropdowns, scrollbars) in their dark-mode variants for free,
+           instead of hand-styling each one. */
+        color-scheme: dark;
       }
       body {
         display: flex;
         flex-direction: column;
-        font-family: Arial, sans-serif;
+        font-family: 'Montserrat', Arial, sans-serif;
         font-size: 13px;
+        background: var(--agp-bg);
+        color: var(--agp-text);
       }
       .main {
         flex: 1 1 auto;
         overflow-y: auto;
         padding: 8px;
       }
+      .main::-webkit-scrollbar {
+        width: 8px;
+      }
+      .main::-webkit-scrollbar-thumb {
+        background: rgba(255, 255, 255, 0.15);
+        border-radius: 4px;
+      }
+      .brand {
+        flex-shrink: 0;
+        font-family: 'Arsenal SC', Georgia, serif;
+        font-size: 15px;
+        letter-spacing: 0.5px;
+        text-align: center;
+        padding: 8px 8px 0;
+      }
+      .brand .accent-red {
+        color: var(--agp-red);
+      }
+      .brand .accent-yellow {
+        color: var(--agp-yellow);
+      }
+      .brand .accent-green {
+        color: var(--agp-green);
+      }
+      .brand .accent-blue {
+        color: var(--agp-blue);
+      }
       .tabs {
         display: flex;
-        border-bottom: 1px solid #ccc;
+        border-bottom: 1px solid var(--agp-border);
         margin-bottom: 6px;
       }
       .tab-button {
@@ -30,12 +91,21 @@
         border: none;
         background: none;
         cursor: pointer;
+        font-family: 'Montserrat Alternates', 'Montserrat', sans-serif;
+        font-weight: 600;
         font-size: 13px;
+        color: var(--agp-text-muted);
         border-bottom: 2px solid transparent;
+        transition:
+          color 0.15s,
+          border-color 0.15s;
+      }
+      .tab-button:hover {
+        color: var(--agp-text);
       }
       .tab-button.active {
-        border-bottom-color: #4285f4;
-        font-weight: bold;
+        border-bottom-color: var(--agp-blue);
+        color: var(--agp-text);
       }
       .action-bar {
         margin-bottom: 8px;
@@ -45,18 +115,20 @@
       }
       .connection,
       .query {
-        border: 1px solid #ccc;
-        border-radius: 4px;
+        border: 1px solid var(--agp-border);
+        border-radius: 8px;
         padding: 8px;
         margin-bottom: 8px;
+        background: var(--agp-surface);
       }
       .connection .label,
       .query .label {
-        font-weight: bold;
+        font-weight: 600;
+        font-family: 'Montserrat Alternates', 'Montserrat', sans-serif;
       }
       .connection .meta,
       .query .meta {
-        color: #666;
+        color: var(--agp-text-muted);
         font-size: 12px;
         margin-bottom: 6px;
       }
@@ -65,7 +137,7 @@
         margin-right: 4px;
       }
       .empty {
-        color: #666;
+        color: var(--agp-text-muted);
         font-style: italic;
       }
       fieldset {
@@ -76,35 +148,59 @@
            the whole form wider than the sidebar regardless. min-width: 0
            lets it actually shrink to fit. */
         min-width: 0;
+        border: 1px solid var(--agp-border);
+        border-radius: 8px;
+        padding: 10px;
+        background: var(--agp-surface);
+      }
+      legend {
+        font-family: 'Montserrat Alternates', 'Montserrat', sans-serif;
+        font-weight: 600;
+        font-size: 13px;
+        padding: 0 4px;
       }
       label {
         display: block;
         margin-top: 6px;
+        color: var(--agp-text-muted);
       }
       input,
       select,
       textarea {
         width: 100%;
         box-sizing: border-box;
+        font-family: 'Montserrat', Arial, sans-serif;
+        font-size: 13px;
+        color: var(--agp-text);
+        background: var(--agp-bg);
+        border: 1px solid var(--agp-border);
+        border-radius: 4px;
+        padding: 4px 6px;
+      }
+      input:focus,
+      select:focus,
+      textarea:focus {
+        outline: none;
+        border-color: var(--agp-blue);
+        box-shadow: 0 0 0 2px rgba(66, 133, 244, 0.25);
       }
       textarea {
-        font-family: monospace;
+        font-family: 'Lilex', monospace;
         font-size: 11px;
         min-height: 60px;
       }
       .error {
-        color: #b00020;
+        color: var(--agp-red);
         margin-top: 6px;
       }
       #exportResult {
-        border: 1px solid #ccc;
-        border-radius: 4px;
+        border: 1px solid var(--agp-border);
+        border-radius: 8px;
         padding: 8px;
         margin-bottom: 8px;
+        background: var(--agp-surface);
       }
       #exportResult textarea {
-        font-family: monospace;
-        font-size: 11px;
         margin-top: 4px;
       }
       .oauth2-fields,
@@ -120,9 +216,9 @@
         width: 14px;
         height: 14px;
         border-radius: 50%;
-        border: 1px solid #999;
-        background: #fff;
-        color: #666;
+        border: 1px solid var(--agp-yellow);
+        background: transparent;
+        color: var(--agp-yellow);
         font-size: 10px;
         font-weight: normal;
         line-height: 1;
@@ -131,13 +227,16 @@
         cursor: help;
         vertical-align: middle;
       }
+      .hint-toggle:hover {
+        background: rgba(251, 188, 5, 0.15);
+      }
       .required-marker {
-        color: #b00020;
+        color: var(--agp-red);
         margin-left: 2px;
       }
       .field-note {
         font-weight: normal;
-        color: #666;
+        color: var(--agp-text-muted);
         font-size: 12px;
         margin-left: 4px;
       }
@@ -180,6 +279,7 @@
         display: flex;
         align-items: center;
         gap: 4px;
+        color: var(--agp-text-muted);
       }
       .checkbox-label input {
         width: auto;
@@ -202,9 +302,15 @@
       }
       .footer {
         flex-shrink: 0;
-        border-top: 1px solid #ccc;
+        border-top: 1px solid var(--agp-border);
         padding: 6px 8px;
-        background: #f4f4f4;
+        background: var(--agp-surface);
+      }
+      .footer strong {
+        font-family: 'Montserrat Alternates', 'Montserrat', sans-serif;
+        font-weight: 600;
+        font-size: 12px;
+        color: var(--agp-text-muted);
       }
       .callback-uri-row {
         display: flex;
@@ -213,19 +319,83 @@
         margin-top: 4px;
       }
       .callback-uri-row code {
-        font-family: monospace;
+        font-family: 'Lilex', monospace;
         flex: 1;
         min-width: 0;
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
+        background: rgba(255, 255, 255, 0.06);
+        padding: 2px 6px;
+        border-radius: 4px;
       }
       .callback-uri-row button {
         flex-shrink: 0;
       }
+
+      /* Buttons: a neutral dark base, with the theme's accent colors
+         used purposefully rather than decoratively - blue for
+         primary/neutral actions, green for "go" (Run), red for
+         destructive (Delete), yellow for the hint-toggle info dots
+         (styled separately above, not through --btn-accent). */
+      button {
+        --btn-accent: var(--agp-border);
+        font-family: 'Montserrat', Arial, sans-serif;
+        font-size: 12px;
+        color: var(--agp-text);
+        background: var(--agp-surface-alt);
+        border: 1px solid var(--btn-accent);
+        border-radius: 4px;
+        padding: 5px 10px;
+        cursor: pointer;
+        transition:
+          background 0.15s,
+          border-color 0.15s,
+          color 0.15s;
+      }
+      button:hover {
+        background: #3c3d41;
+      }
+      button:active {
+        background: #35363a;
+      }
+      button:disabled {
+        opacity: 0.45;
+        cursor: default;
+      }
+      #conn-saveButton,
+      #query-saveButton,
+      #refreshButton,
+      [data-action='edit'],
+      [data-action='authorize'],
+      [data-action='export'],
+      button[onclick*='copyToClipboard'] {
+        --btn-accent: var(--agp-blue);
+        color: var(--agp-blue);
+      }
+      [data-action='run'],
+      #query-runAllButton {
+        --btn-accent: var(--agp-green);
+        color: var(--agp-green);
+      }
+      [data-action='delete'],
+      #conn-addButton,
+      #query-addButton {
+        --btn-accent: var(--agp-red);
+        color: var(--agp-red);
+      }
+      #conn-importButton,
+      #query-importButton {
+        --btn-accent: var(--agp-yellow);
+        color: var(--agp-yellow);
+      }
     </style>
   </head>
   <body>
+    <div class="brand">
+      API <span class="accent-red">G</span><span class="accent-yellow">A</span><span class="accent-green">S</span>
+      <span class="accent-blue">Pump</span>
+    </div>
     <div class="main">
       <div id="globalError" class="error" style="display: none"></div>
 
