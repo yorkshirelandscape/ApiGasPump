@@ -627,4 +627,92 @@ describe('buildJob', () => {
       expect(job.transform(pages)).toEqual([['title'], ['A']]);
     });
   });
+
+  // apiStyle is the new, real, always-persisted field new queries save
+  // going forward (see the 'responseFormat: smw-ask' describe block
+  // above for proof the old, apiStyle-less shape still works too).
+  describe('apiStyle', () => {
+    it("apiStyle: 'smw-ask' builds the same Special:Ask job as responseFormat: 'smw-ask', with no responseFormat set", () => {
+      const query = {
+        id: 'query-style-smw',
+        connectionId: 'conn-1',
+        smwEndpoint: 'https://example.org/w/index.php',
+        smwAskQuery: '[[Category::Foo]]',
+        apiStyle: 'smw-ask',
+        destination: 'Dest',
+      };
+      const connection = { id: 'conn-1', authType: 'none' };
+
+      const job = buildJob(query, connection, stores);
+
+      expect(job.client).toBeInstanceOf(ImportCsvClient);
+      expect(job.client.baseEndpoint).toBe(
+        'https://example.org/w/index.php?title=Special:Ask&q=%5B%5BCategory%3A%3AFoo%5D%5D&p=format%3Dcsv%2Fheaders%3Dshow&po='
+      );
+    });
+
+    it("apiStyle: 'rest' with responseFormat: 'csv'/'xml' still pick ImportCsvClient/ImportXmlClient", () => {
+      const connection = { id: 'conn-1', authType: 'none' };
+
+      const csvJob = buildJob(
+        {
+          id: 'query-style-rest-csv',
+          connectionId: 'conn-1',
+          endpoint: 'https://example.com/w/index.php',
+          apiStyle: 'rest',
+          responseFormat: 'csv',
+          destination: 'Dest',
+        },
+        connection,
+        stores
+      );
+      expect(csvJob.client).toBeInstanceOf(ImportCsvClient);
+
+      const xmlJob = buildJob(
+        {
+          id: 'query-style-rest-xml',
+          connectionId: 'conn-1',
+          endpoint: 'https://example.com/feed.xml',
+          apiStyle: 'rest',
+          responseFormat: 'xml',
+          xmlRecordPath: 'entry',
+          destination: 'Dest',
+        },
+        connection,
+        stores
+      );
+      expect(xmlJob.client).toBeInstanceOf(ImportXmlClient);
+    });
+
+    it("apiStyle: 'rest' with responseFormat: 'json', and apiStyle: 'graphql' with no responseFormat, both pick ImportJsonClient", () => {
+      const connection = { id: 'conn-1', authType: 'none' };
+
+      const restJsonJob = buildJob(
+        {
+          id: 'query-style-rest-json',
+          connectionId: 'conn-1',
+          endpoint: 'https://example.com/api',
+          apiStyle: 'rest',
+          responseFormat: 'json',
+          destination: 'Dest',
+        },
+        connection,
+        stores
+      );
+      expect(restJsonJob.client).toBeInstanceOf(ImportJsonClient);
+
+      const graphqlJob = buildJob(
+        {
+          id: 'query-style-graphql',
+          connectionId: 'conn-1',
+          endpoint: 'https://example.com/graphql',
+          apiStyle: 'graphql',
+          destination: 'Dest',
+        },
+        connection,
+        stores
+      );
+      expect(graphqlJob.client).toBeInstanceOf(ImportJsonClient);
+    });
+  });
 });

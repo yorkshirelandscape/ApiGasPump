@@ -346,7 +346,7 @@
         background: var(--agp-surface-alt);
         border: 1px solid var(--btn-accent);
         border-radius: 4px;
-        padding: 5px 10px;
+        padding: 4px 6px;
         cursor: pointer;
         transition:
           background 0.15s,
@@ -363,31 +363,54 @@
         opacity: 0.45;
         cursor: default;
       }
+      /* Blue: Save, Add (top action bar), Edit (per row), Copy. */
       #conn-saveButton,
       #query-saveButton,
-      #refreshButton,
+      #conn-addButton,
+      #query-addButton,
       [data-action='edit'],
-      [data-action='authorize'],
-      [data-action='export'],
       button[onclick*='copyToClipboard'] {
         --btn-accent: var(--agp-blue);
         color: var(--agp-blue);
       }
+      /* Green: Run (per row) and Run all (top action bar) - the "go"
+         actions - plus the per-connection Authorize/Refresh toggle.
+         #refreshButton is one shared element on both tabs (refreshAll()
+         always refreshes Connections and Queries together, regardless
+         of which tab is active), but it's recolored per active tab
+         anyway via the .accent-yellow class switchTab() toggles below -
+         green (matching Authorize) on Connections, yellow (avoiding a
+         same-color clash with Run all) on Queries. */
       [data-action='run'],
-      #query-runAllButton {
+      [data-action='authorize'],
+      #query-runAllButton,
+      #refreshButton {
         --btn-accent: var(--agp-green);
         color: var(--agp-green);
       }
-      [data-action='delete'],
-      #conn-addButton,
-      #query-addButton {
+      /* Yellow: Export (per row and footer), plus #refreshButton on the
+         Queries tab (see the green rule's comment above). */
+      [data-action='export'],
+      #exportConfigurationButton,
+      #refreshButton.accent-yellow {
+        --btn-accent: var(--agp-yellow);
+        color: var(--agp-yellow);
+      }
+      /* Red: Import (top action bar and footer), Delete (now inside the
+         edit form - see .form-actions below - not the row itself). */
+      #conn-importButton,
+      #query-importButton,
+      #importConfigurationButton,
+      #conn-deleteButton,
+      #query-deleteButton {
         --btn-accent: var(--agp-red);
         color: var(--agp-red);
       }
-      #conn-importButton,
-      #query-importButton {
-        --btn-accent: var(--agp-yellow);
-        color: var(--agp-yellow);
+      .form-actions {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-top: 10px;
       }
     </style>
   </head>
@@ -412,11 +435,11 @@
       </div>
       <div class="action-bar">
         <button id="conn-addButton" type="button" style="display: none">Add connection</button>
-        <button id="conn-importButton" type="button" style="display: none">Import</button>
         <button id="query-addButton" type="button">Add query</button>
+        <button id="refreshButton" type="button">Refresh</button>
+        <button id="conn-importButton" type="button" style="display: none">Import</button>
         <button id="query-importButton" type="button">Import</button>
         <button id="query-runAllButton" type="button">Run all</button>
-        <button id="refreshButton" type="button">Refresh</button>
       </div>
 
       <div id="connections-tab" style="display: none">
@@ -474,9 +497,12 @@
             /></label>
           </div>
 
-          <div style="margin-top: 10px">
-            <button id="conn-saveButton" type="button">Save</button>
-            <button id="conn-cancelButton" type="button">Cancel</button>
+          <div class="form-actions">
+            <div>
+              <button id="conn-saveButton" type="button">Save</button>
+              <button id="conn-cancelButton" type="button">Cancel</button>
+            </div>
+            <button id="conn-deleteButton" type="button" style="display: none">Delete</button>
           </div>
           <div id="conn-formError" class="error"></div>
         </fieldset>
@@ -492,22 +518,39 @@
             <select id="query-connectionId"></select>
           </label>
           <label>
-            Response format <span class="required-marker">*</span>
+            API style <span class="required-marker">*</span>
             <button
               type="button"
               class="hint-toggle"
-              title="CSV: for APIs that hand back CSV directly (e.g. Semantic MediaWiki's Special:Ask with format=csv) - the response is used as-is, one row per line, no flattening options apply. Semantic MediaWiki Ask: builds a Special:Ask URL for you from conditions/printouts/parameters instead of a hand-typed endpoint. XML: for APIs/feeds (RSS, Atom) that return XML - navigates to a repeating element and turns its child elements into columns."
+              title="What kind of API this is, and how its request gets built. Simple / REST: a hand-typed endpoint URL - offers a choice of Response format below. GraphQL: a hand-typed endpoint URL, always POST with a {query, variables} body - always JSON, no format choice needed. Semantic MediaWiki Ask: builds a Special:Ask URL for you from a free-text Ask query instead of a hand-typed endpoint - always CSV today (Ask can return more, this library just doesn't speak the others yet), no format choice needed."
             >
               ?</button
             >
-            <select id="query-responseFormat">
-              <option value="">-- Select a response format --</option>
-              <option value="json">JSON</option>
-              <option value="csv">CSV</option>
+            <select id="query-apiStyle">
+              <option value="">-- Select an API style --</option>
+              <option value="rest">Simple / REST</option>
+              <option value="graphql">GraphQL</option>
               <option value="smw-ask">Semantic MediaWiki Ask</option>
-              <option value="xml">XML</option>
             </select>
           </label>
+          <div id="query-responseFormatField">
+            <label>
+              Response format <span class="required-marker">*</span>
+              <button
+                type="button"
+                class="hint-toggle"
+                title="CSV: the response is used as-is, one row per line, no flattening options apply. XML: for APIs/feeds (RSS, Atom) that return XML - navigates to a repeating element and turns its child elements into columns."
+              >
+                ?</button
+              >
+              <select id="query-responseFormat">
+                <option value="">-- Select a response format --</option>
+                <option value="json">JSON</option>
+                <option value="csv">CSV</option>
+                <option value="xml">XML</option>
+              </select>
+            </label>
+          </div>
           <div id="query-detailFields">
             <label
               >Name <span class="required-marker">*</span><input id="query-name" type="text"
@@ -614,13 +657,6 @@
             </div>
           </div>
           <div id="query-jsonFields">
-            <label>
-              API style
-              <select id="query-apiStyle">
-                <option value="rest">Simple / REST</option>
-                <option value="graphql">GraphQL</option>
-              </select>
-            </label>
             <label class="checkbox-label"
               ><input type="checkbox" id="query-expandArraysAsColumns" />Expand nested arrays as columns
               <button
@@ -711,9 +747,12 @@
             ><input id="query-destination" type="text" placeholder="MyQueryData or B7 or Sheet2!B7"
           /></label>
 
-            <div style="margin-top: 10px">
-              <button id="query-saveButton" type="button">Save</button>
-              <button id="query-cancelButton" type="button">Cancel</button>
+            <div class="form-actions">
+              <div>
+                <button id="query-saveButton" type="button">Save</button>
+                <button id="query-cancelButton" type="button">Cancel</button>
+              </div>
+              <button id="query-deleteButton" type="button" style="display: none">Delete</button>
             </div>
             <div id="query-formError" class="error"></div>
           </div>
@@ -737,6 +776,7 @@
     <script>
       var connections = [];
       var connectionsForPicker = [];
+      var queries = [];
       var editingConnectionId = null;
       var editingQueryId = null;
       // The destination value as it was when the form was opened for
@@ -775,6 +815,10 @@
         byId('query-addButton').style.display = isConnections ? 'none' : '';
         byId('query-importButton').style.display = isConnections ? 'none' : '';
         byId('query-runAllButton').style.display = isConnections ? 'none' : '';
+        // Refresh is one shared button (refreshAll() always refreshes
+        // both tabs), but reads better recolored per active tab - see
+        // its CSS rules' own comments for why.
+        byId('refreshButton').classList.toggle('accent-yellow', !isConnections);
         if (isConnections) {
           refreshConnections();
         } else {
@@ -861,7 +905,6 @@
             '<div class="meta"></div>' +
             '<div class="row">' +
             '<button data-action="edit">Edit</button>' +
-            '<button data-action="delete">Delete</button>' +
             (connection.authType === 'oauth2'
               ? '<button data-action="authorize">' + (authorized ? 'Refresh' : 'Authorize') + '</button>'
               : '') +
@@ -883,9 +926,6 @@
 
           div.querySelector('[data-action="edit"]').addEventListener('click', function () {
             startEditConnection(connection);
-          });
-          div.querySelector('[data-action="delete"]').addEventListener('click', function () {
-            deleteConnectionClicked(connection);
           });
           var authorizeButton = div.querySelector('[data-action="authorize"]');
           if (authorizeButton) {
@@ -964,6 +1004,7 @@
         editingConnectionId = null;
         resetConnectionForm();
         byId('conn-formLegend').textContent = 'Add connection';
+        byId('conn-deleteButton').style.display = 'none';
         byId('conn-form').style.display = 'block';
       }
 
@@ -984,6 +1025,7 @@
           byId('conn-oauth2Scopes').value = (connection.oauth2.scopes || []).join(' ');
         }
         showAuthTypeFields();
+        byId('conn-deleteButton').style.display = '';
         byId('conn-form').style.display = 'block';
       }
 
@@ -1079,17 +1121,32 @@
           .saveConnection(config);
       }
 
+      // Only reachable from the edit form's own Delete button now (see
+      // .form-actions) - always closes the form on success, since the
+      // connection it was editing no longer exists.
       function deleteConnectionClicked(connection) {
         var name = connection.name || '(unnamed connection)';
         if (!window.confirm('Delete connection "' + name + '"? This also clears any stored secret for it.')) {
           return;
         }
         google.script.run
-          .withSuccessHandler(refreshConnections)
+          .withSuccessHandler(function () {
+            cancelConnectionForm();
+            refreshConnections();
+          })
           .withFailureHandler(function (error) {
             showGlobalError('Could not delete connection: ' + (error.message || error));
           })
           .deleteConnection(connection.id);
+      }
+
+      function deleteEditingConnectionClicked() {
+        var connection = connections.filter(function (c) {
+          return c.id === editingConnectionId;
+        })[0];
+        if (connection) {
+          deleteConnectionClicked(connection);
+        }
       }
 
       // A single button doing double duty: "Authorize" opens the OAuth
@@ -1247,6 +1304,7 @@
       }
 
       function renderQueriesList(list) {
+        queries = list;
         var container = byId('query-list');
         container.innerHTML = '';
 
@@ -1265,7 +1323,6 @@
             '<div class="row">' +
             '<button data-action="run">Run</button>' +
             '<button data-action="edit">Edit</button>' +
-            '<button data-action="delete">Delete</button>' +
             '<button data-action="export">Export</button>' +
             '<span class="status-icon"></span>' +
             '</div>';
@@ -1283,9 +1340,6 @@
           });
           div.querySelector('[data-action="edit"]').addEventListener('click', function () {
             startEditQuery(query);
-          });
-          div.querySelector('[data-action="delete"]').addEventListener('click', function () {
-            deleteQueryClicked(query);
           });
           div.querySelector('[data-action="export"]').addEventListener('click', function () {
             exportQueryClicked(query.id);
@@ -1344,70 +1398,83 @@
       // support to speak of. Purely a UI grouping - nothing about the
       // saved query config depends on this choice, so switching styles
       // never clears a field's value, only its visibility.
-      function showApiStyleFields() {
+      // apiStyle decides what kind of API this is (and, along with it,
+      // whether Response format is even a real choice - see the
+      // Response format field's own show/hide below); responseFormat
+      // only matters (and is only shown) when apiStyle is 'rest' -
+      // 'graphql' is always JSON, 'smw-ask' is always CSV today, so
+      // neither offers a format choice at all. Every field-to-condition
+      // mapping here is a direct carry-over from the pre-apiStyle
+      // version of this form (see AGENTS.md), just re-expressed as a
+      // (apiStyle, responseFormat) pair instead of responseFormat alone
+      // with apiStyle nested inside its 'json' case.
+      function updateQueryFieldVisibility() {
         var apiStyle = byId('query-apiStyle').value;
-        byId('query-graphqlFields').style.display = apiStyle === 'graphql' ? 'block' : 'none';
-      }
-
-      // Only called on genuine user interaction with the apiStyle select
-      // (not when startEditQuery sets .value programmatically), so it
-      // won't clobber a saved query's actual field values.
-      function onApiStyleChanged() {
-        showApiStyleFields();
-      }
-
-      // Unlike apiStyle, responseFormat is a real persisted field.
-      // json shows the JSON/ImportJSON section plus the raw
-      // Endpoint/Method/Payload fields; csv/xml also use the raw
-      // endpoint fields (none of the JSON-flattening options apply to
-      // either) but need their own extra field(s); smw-ask replaces
-      // the raw endpoint fields entirely with its own structured
-      // conditions/printouts/parameters, since its endpoint is always
-      // computed, never hand-typed.
-      function showResponseFormatFields() {
         var responseFormat = byId('query-responseFormat').value;
-        byId('query-jsonFields').style.display = responseFormat === 'json' ? 'block' : 'none';
-        byId('query-endpointFields').style.display = responseFormat === 'smw-ask' ? 'none' : 'block';
+        var isRest = apiStyle === 'rest';
+        var isJsonShaped = apiStyle === 'graphql' || (isRest && responseFormat === 'json');
+
+        byId('query-responseFormatField').style.display = isRest ? 'block' : 'none';
+        byId('query-jsonFields').style.display = isJsonShaped ? 'block' : 'none';
+        byId('query-graphqlFields').style.display = apiStyle === 'graphql' ? 'block' : 'none';
+        byId('query-endpointFields').style.display = apiStyle === 'smw-ask' ? 'none' : 'block';
         // Pagination only applies to csv - json has its own GraphQL
         // cursor pagination fields (inside jsonFields), smw-ask has its
         // own single "Paginate" checkbox (inside smwAskFields), and xml
         // has no pagination support at all in v1.
-        byId('query-csvPaginationFields').style.display = responseFormat === 'csv' ? 'block' : 'none';
-        byId('query-xmlFields').style.display = responseFormat === 'xml' ? 'block' : 'none';
-        byId('query-smwAskFields').style.display = responseFormat === 'smw-ask' ? 'block' : 'none';
+        byId('query-csvPaginationFields').style.display = isRest && responseFormat === 'csv' ? 'block' : 'none';
+        byId('query-xmlFields').style.display = isRest && responseFormat === 'xml' ? 'block' : 'none';
+        byId('query-smwAskFields').style.display = apiStyle === 'smw-ask' ? 'block' : 'none';
       }
 
-      // Per the user: seeing every field (including format-specific
-      // ones) before Connection/Response format are even chosen made
-      // the form feel like a wall of irrelevant fields - both are
-      // required up front, with everything else (including Name)
-      // hidden until both have a real value. Wired to the change event
-      // on both selects, so re-selecting either placeholder option
-      // (blank) re-hides the rest just as naturally as picking a real
-      // value reveals it.
+      // Per the user: seeing every field (including style/format-
+      // specific ones) before Connection/API style are even chosen made
+      // the form feel like a wall of irrelevant fields - everything
+      // else (including Name) stays hidden until Connection and API
+      // style both have a real value, and - only for 'rest', the one
+      // style that actually offers a choice - Response format too.
+      // Wired to the change event on all three selects, so re-selecting
+      // any placeholder option (blank) re-hides the rest just as
+      // naturally as picking a real value reveals it.
       function showQueryDetailFields() {
         var hasConnection = byId('query-connectionId').value !== '';
-        var hasResponseFormat = byId('query-responseFormat').value !== '';
-        byId('query-detailFields').style.display = hasConnection && hasResponseFormat ? 'block' : 'none';
+        var apiStyle = byId('query-apiStyle').value;
+        var hasApiStyle = apiStyle !== '';
+        var hasResponseFormat = apiStyle !== 'rest' || byId('query-responseFormat').value !== '';
+        byId('query-detailFields').style.display =
+          hasConnection && hasApiStyle && hasResponseFormat ? 'block' : 'none';
       }
 
       function onConnectionIdChanged() {
         showQueryDetailFields();
       }
 
+      // Only called on genuine user interaction with either select (not
+      // when startEditQuery sets .value programmatically), so it won't
+      // clobber a saved query's actual field values. Resets Response
+      // format whenever API style moves away from 'rest', so a stale
+      // prior selection (e.g. leftover 'csv' from before switching to
+      // GraphQL) can't silently get persisted on save.
+      function onApiStyleChanged() {
+        if (byId('query-apiStyle').value !== 'rest') {
+          byId('query-responseFormat').value = '';
+        }
+        updateQueryFieldVisibility();
+        showQueryDetailFields();
+      }
+
       function onResponseFormatChanged() {
-        showResponseFormatFields();
+        updateQueryFieldVisibility();
         showQueryDetailFields();
       }
 
       function resetQueryForm() {
         byId('query-name').value = '';
         byId('query-connectionId').value = '';
+        byId('query-apiStyle').value = '';
         byId('query-responseFormat').value = '';
-        showResponseFormatFields();
+        updateQueryFieldVisibility();
         showQueryDetailFields();
-        byId('query-apiStyle').value = 'rest';
-        showApiStyleFields();
         byId('query-endpoint').value = '';
         byId('query-method').value = 'GET';
         byId('query-payload').value = '';
@@ -1453,6 +1520,7 @@
         // forced.
         byId('query-smwAskQuery').value = '|format=csv\n|headers=show\n|mainlabel=page';
         byId('query-formLegend').textContent = 'Add query';
+        byId('query-deleteButton').style.display = 'none';
         byId('query-form').style.display = 'block';
       }
 
@@ -1461,19 +1529,28 @@
         resetQueryForm();
         byId('query-formLegend').textContent = 'Edit query';
         byId('query-name').value = query.name || '';
-        byId('query-responseFormat').value = query.responseFormat || 'json';
-        showResponseFormatFields();
-        // Infer from whatever's actually stored, since apiStyle itself
-        // isn't a persisted field - just a form-display convenience.
-        byId('query-apiStyle').value =
-          query.responseRootPath || query.paginationPageInfoPath || (query.variables || []).length > 0
-            ? 'graphql'
-            : 'rest';
-        showApiStyleFields();
+        // Read apiStyle directly when the query already has it saved;
+        // only infer it (the same heuristic this form used before
+        // apiStyle was a real persisted field) for a query saved before
+        // this change - re-saving it here persists the inferred value
+        // from then on, no explicit migration needed.
+        var apiStyle = query.apiStyle;
+        if (!apiStyle) {
+          if (query.responseFormat === 'smw-ask') {
+            apiStyle = 'smw-ask';
+          } else if (query.responseRootPath || query.paginationPageInfoPath || (query.variables || []).length > 0) {
+            apiStyle = 'graphql';
+          } else {
+            apiStyle = 'rest';
+          }
+        }
+        byId('query-apiStyle').value = apiStyle;
+        byId('query-responseFormat').value = apiStyle === 'rest' ? query.responseFormat || 'json' : '';
+        updateQueryFieldVisibility();
         byId('query-connectionId').value = query.connectionId;
-        // Editing an already-saved query means Connection/Response
-        // format are already known-good - reveal the rest immediately
-        // rather than making the user re-pick them.
+        // Editing an already-saved query means Connection/API
+        // style/Response format are already known-good - reveal the
+        // rest immediately rather than making the user re-pick them.
         showQueryDetailFields();
         byId('query-endpoint').value = query.endpoint || '';
         byId('query-method').value = query.method || 'GET';
@@ -1500,6 +1577,7 @@
         byId('query-smwPaginate').checked = Boolean(query.smwPaginate);
         byId('query-destination').value = query.destination || '';
         editingQueryOriginalDestination = query.destination || null;
+        byId('query-deleteButton').style.display = '';
         byId('query-form').style.display = 'block';
       }
 
@@ -1512,6 +1590,7 @@
         var config = {
           name: byId('query-name').value.trim(),
           connectionId: byId('query-connectionId').value,
+          apiStyle: byId('query-apiStyle').value,
           responseFormat: byId('query-responseFormat').value,
           endpoint: byId('query-endpoint').value.trim(),
           method: byId('query-method').value,
@@ -1552,7 +1631,11 @@
           byId('query-formError').textContent = 'Connection is required.';
           return;
         }
-        if (!config.responseFormat) {
+        if (!config.apiStyle) {
+          byId('query-formError').textContent = 'API style is required.';
+          return;
+        }
+        if (config.apiStyle === 'rest' && !config.responseFormat) {
           byId('query-formError').textContent = 'Response format is required.';
           return;
         }
@@ -1560,7 +1643,7 @@
           byId('query-formError').textContent = 'Name is required.';
           return;
         }
-        if (config.responseFormat === 'smw-ask') {
+        if (config.apiStyle === 'smw-ask') {
           if (!config.smwEndpoint) {
             byId('query-formError').textContent = 'Wiki index.php URL is required.';
             return;
@@ -1570,11 +1653,16 @@
             return;
           }
         }
-        if (config.responseFormat === 'csv' && config.paginationParam && !config.paginationPageSize) {
+        if (
+          config.apiStyle === 'rest' &&
+          config.responseFormat === 'csv' &&
+          config.paginationParam &&
+          !config.paginationPageSize
+        ) {
           byId('query-formError').textContent = 'Pagination page size is required when a pagination parameter name is set.';
           return;
         }
-        if (config.responseFormat === 'xml' && !config.xmlRecordPath) {
+        if (config.apiStyle === 'rest' && config.responseFormat === 'xml' && !config.xmlRecordPath) {
           byId('query-formError').textContent = 'Record path is required.';
           return;
         }
@@ -1628,17 +1716,32 @@
           .saveQuery(config);
       }
 
+      // Only reachable from the edit form's own Delete button now (see
+      // .form-actions) - always closes the form on success, since the
+      // query it was editing no longer exists.
       function deleteQueryClicked(query) {
         var name = query.name || '(unnamed query)';
         if (!window.confirm('Delete query "' + name + '"?')) {
           return;
         }
         google.script.run
-          .withSuccessHandler(loadQueries)
+          .withSuccessHandler(function () {
+            cancelQueryForm();
+            loadQueries();
+          })
           .withFailureHandler(function (error) {
             showGlobalError('Could not delete query: ' + (error.message || error));
           })
           .deleteQuery(query.id);
+      }
+
+      function deleteEditingQueryClicked() {
+        var query = queries.filter(function (q) {
+          return q.id === editingQueryId;
+        })[0];
+        if (query) {
+          deleteQueryClicked(query);
+        }
       }
 
       function exportQueryClicked(id) {
@@ -1835,6 +1938,7 @@
       byId('importConfigurationButton').addEventListener('click', importConfigurationClicked);
       byId('conn-saveButton').addEventListener('click', saveConnectionClicked);
       byId('conn-cancelButton').addEventListener('click', cancelConnectionForm);
+      byId('conn-deleteButton').addEventListener('click', deleteEditingConnectionClicked);
       byId('conn-authType').addEventListener('change', onAuthTypeChanged);
       byId('conn-addHeaderButton').addEventListener('click', function () {
         addHeaderRow();
@@ -1845,6 +1949,7 @@
       byId('query-runAllButton').addEventListener('click', runAllClicked);
       byId('query-saveButton').addEventListener('click', saveQueryClicked);
       byId('query-cancelButton').addEventListener('click', cancelQueryForm);
+      byId('query-deleteButton').addEventListener('click', deleteEditingQueryClicked);
       byId('query-apiStyle').addEventListener('change', onApiStyleChanged);
       byId('query-responseFormat').addEventListener('change', onResponseFormatChanged);
       byId('query-connectionId').addEventListener('change', onConnectionIdChanged);

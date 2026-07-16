@@ -103,18 +103,26 @@ function buildSmwAskPagination(askQueryText) {
 /**
  * Turns a persisted query config plus its resolved connection into a
  * live job object ApiService.runJob/runJobs already knows how to run.
- * query.responseFormat === 'csv' (e.g. Semantic MediaWiki's Special:Ask
- * with format=csv) picks ImportCsvClient with a minimal queryDef -
- * none of the ImportJSON-specific fields apply, since CSV responses
- * are already flat/tabular with no envelope to navigate or flatten.
- * query.responseFormat === 'smw-ask' also uses ImportCsvClient, but
- * computes its endpoint fresh on every call from a free-text Ask query
- * (query.smwAskQuery, parsed by buildSpecialAskUrlFromQuery - see that
- * file's own doc comment) rather than reading query.endpoint directly
- * - always a GET with no body, so Method/Payload never apply here.
- * Both CSV-flavored formats support offset/page-based pagination (see
+ * query.apiStyle === 'smw-ask' (Semantic MediaWiki's Special:Ask) uses
+ * ImportCsvClient - not because SMW is a "response format" (it isn't;
+ * Ask can return far more than CSV, this library just only speaks that
+ * one), but because Special:Ask's CSV output is the shape this client
+ * already knows how to parse. Its endpoint is computed fresh on every
+ * call from a free-text Ask query (query.smwAskQuery, parsed by
+ * buildSpecialAskUrlFromQuery - see that file's own doc comment)
+ * rather than reading query.endpoint directly - always a GET with no
+ * body, so Method/Payload never apply here. **Also matches
+ * query.responseFormat === 'smw-ask'** - back-compat for any query
+ * saved before apiStyle existed as a real persisted field; don't
+ * remove that half of the check.
+ * query.responseFormat === 'csv' (a hand-typed endpoint that happens
+ * to return CSV directly) picks the same ImportCsvClient, with a
+ * minimal queryDef - none of the ImportJSON-specific fields apply,
+ * since CSV responses are already flat/tabular with no envelope to
+ * navigate or flatten.
+ * Both CSV-flavored paths support offset/page-based pagination (see
  * ImportCsvClient.run's own doc comment) - query.paginationParam for
- * 'csv' (blank means no pagination), query.smwPaginate for 'smw-ask'
+ * 'csv' (blank means no pagination), query.smwPaginate for smw-ask
  * (deriving its page size/start from the Ask query's own limit=/
  * offset= rather than a redundant separate field).
  * query.responseFormat === 'xml' picks ImportXmlClient - a hand-typed
@@ -122,15 +130,23 @@ function buildSmwAskPagination(askQueryText) {
  * repeating element represents one row (see that client's own doc
  * comment). No pagination support for xml in v1.
  * Every other query - responseFormat undefined/'json', true of every
- * query saved before this option existed - keeps today's ImportJsonClient
- * path unchanged.
- * @param {{id: string, connectionId: string, endpoint: string, method?: string, payload?: string, responseFormat?: string, paginationParam?: string, paginationStyle?: string, paginationPageSize?: number, paginationStart?: number, smwEndpoint?: string, smwAskQuery?: string, smwPaginate?: boolean, xmlRecordPath?: string, variables?: Array<{name: string, value: string}>, importJsonQuery?: string, importJsonOptions?: string[], responseRootPath?: string, expandArraysAsColumns?: boolean, paginationPageInfoPath?: string, paginationCursorVariable?: string, destination: string}} query
+ * query saved before this option existed, and also true of every
+ * apiStyle: 'graphql' query (GraphQL-over-HTTP is always JSON, so
+ * nothing needs to force-write an implicit responseFormat for it) -
+ * keeps today's ImportJsonClient path unchanged.
+ * @param {{id: string, connectionId: string, endpoint: string, method?: string, payload?: string, apiStyle?: string, responseFormat?: string, paginationParam?: string, paginationStyle?: string, paginationPageSize?: number, paginationStart?: number, smwEndpoint?: string, smwAskQuery?: string, smwPaginate?: boolean, xmlRecordPath?: string, variables?: Array<{name: string, value: string}>, importJsonQuery?: string, importJsonOptions?: string[], responseRootPath?: string, expandArraysAsColumns?: boolean, paginationPageInfoPath?: string, paginationCursorVariable?: string, destination: string}} query
  * @param {object} connection The connection config query.connectionId refers to.
  * @param {{user: GoogleAppsScript.Properties.Properties, script: GoogleAppsScript.Properties.Properties}} stores
  * @returns {{id: string, name: string, client: ImportJsonClient|ImportCsvClient|ImportXmlClient, queryDef: object, transform: Function, destination: string}}
  */
 function buildJob(query, connection, stores) {
   const auth = buildAuth(connection, stores);
+
+  if (query.apiStyle === 'smw-ask' || query.responseFormat === 'smw-ask') {
+    const endpoint = buildSpecialAskUrlFromQuery(query.smwEndpoint, query.smwAskQuery || '');
+    const pagination = query.smwPaginate ? buildSmwAskPagination(query.smwAskQuery || '') : null;
+    return buildCsvJob(query, endpoint, 'GET', null, auth, pagination);
+  }
 
   if (query.responseFormat === 'csv') {
     return buildCsvJob(
@@ -141,12 +157,6 @@ function buildJob(query, connection, stores) {
       auth,
       buildCsvPagination(query)
     );
-  }
-
-  if (query.responseFormat === 'smw-ask') {
-    const endpoint = buildSpecialAskUrlFromQuery(query.smwEndpoint, query.smwAskQuery || '');
-    const pagination = query.smwPaginate ? buildSmwAskPagination(query.smwAskQuery || '') : null;
-    return buildCsvJob(query, endpoint, 'GET', null, auth, pagination);
   }
 
   if (query.responseFormat === 'xml') {
