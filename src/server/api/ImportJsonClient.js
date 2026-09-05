@@ -369,7 +369,11 @@ class ImportJsonClient {
     const leafOrderByFamily = new Map(); // family -> Map(bareLeaf -> order)
 
     for (const occ of occurrences) {
-      if (!occ.isArrayQualifier) {
+      // A family marker (an empty array reserving its position - see
+      // #walkArray) carries no element of its own to register here;
+      // only real elements, wherever they were found, define what the
+      // family's columns actually are.
+      if (!occ.isArrayQualifier || occ.isFamilyMarker) {
         continue;
       }
       const key = finalKeys.get(occ) ?? occ.qualifier;
@@ -395,24 +399,15 @@ class ImportJsonClient {
     const seenKeys = new Set();
     const emittedFamilies = new Set();
 
-    for (const occ of occurrences) {
-      const key = finalKeys.get(occ) ?? occ.qualifier;
-      if (seenKeys.has(key)) {
-        continue;
-      }
-
-      if (!occ.isArrayQualifier) {
-        seenKeys.add(key);
-        order.push(key);
-        continue;
-      }
-
-      const family = ImportJsonClient.#family(occ.qualifier);
-      if (emittedFamilies.has(family)) {
-        continue;
+    // Emits a family's already-known columns (gathered above, from
+    // wherever its real elements actually turned up) at the position of
+    // whichever occurrence - a real element or just a reserving marker,
+    // whichever came first - is the first to ask for it.
+    const emitFamily = (family) => {
+      if (emittedFamilies.has(family) || !familyMembers.has(family)) {
+        return;
       }
       emittedFamilies.add(family);
-
       const leafOrders = leafOrderByFamily.get(family);
       const members = [...familyMembers.get(family).entries()].sort(([, a], [, b]) => {
         if (a.index !== b.index) {
@@ -424,6 +419,20 @@ class ImportJsonClient {
         seenKeys.add(memberKey);
         order.push(memberKey);
       }
+    };
+
+    for (const occ of occurrences) {
+      if (occ.isArrayQualifier) {
+        emitFamily(ImportJsonClient.#family(occ.qualifier));
+        continue;
+      }
+
+      const key = finalKeys.get(occ) ?? occ.qualifier;
+      if (seenKeys.has(key)) {
+        continue;
+      }
+      seenKeys.add(key);
+      order.push(key);
     }
 
     return order;
@@ -458,6 +467,29 @@ class ImportJsonClient {
 
   static #walkArray(array, parentQualifier, fieldName, recordIndex, occurrences, familyDirectKeys) {
     const base = parentQualifier ? `${parentQualifier}.${fieldName}` : fieldName;
+    if (array.length === 0) {
+      // An empty array contributes no elements to walk, and so - with
+      // nothing pushed here - none of the usual occurrences that would
+      // otherwise mark where this family belongs in column order (see
+      // #computeColumnOrder). Left alone, a family that's empty on
+      // early records but populated on a later one drifts to wherever
+      // that later record happens to introduce it, since every column
+      // from every empty-here record in between claims its slot first
+      // - not to wherever the field actually sits in the query. This
+      // marker carries no data of its own (isFamilyMarker, filtered out
+      // everywhere a real element would be counted) and exists solely
+      // so this record still stakes the family's position, the same as
+      // if it had at least one element.
+      occurrences.push({
+        recordIndex,
+        bareLeaf: null,
+        qualifier: base,
+        isArrayQualifier: true,
+        isFamilyMarker: true,
+        value: undefined,
+      });
+      return;
+    }
     array.forEach((item, index) => {
       const itemQualifier = `${base}.${index + 1}`;
       if (ImportJsonClient.#isObject(item)) {

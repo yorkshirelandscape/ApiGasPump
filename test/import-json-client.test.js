@@ -402,6 +402,35 @@ describe('ImportJsonClient', () => {
         bar: 4,
       });
     });
+
+    it('keeps an array family at its natural position even when only a later record actually has elements', () => {
+      stubs = installGasStubs({
+        urlFetchResponses: [
+          {
+            text: JSON.stringify([
+              { id: 1, links: [], foo: 1 },
+              { id: 2, links: [{ text: 'a', url: 'b' }], foo: 2 },
+            ]),
+          },
+        ],
+      });
+      importJson = stubs.ImportJSON;
+      const client = new ImportJsonClient({
+        id: 'test',
+        baseEndpoint: 'https://example.com/graphql',
+        auth: fakeAuth(),
+      });
+
+      client.request();
+
+      const [rootObject] = importJson.parseJSONObject.mock.calls[0];
+      // "links" sits between "id" and "foo" in the query - it should
+      // stay there, not get bumped after "foo" just because the first
+      // record's links array happened to be empty.
+      const expectedOrder = ['id', 'links.1.text', 'links.1.url', 'foo'];
+      expect(Object.keys(rootObject[0])).toEqual(expectedOrder);
+      expect(Object.keys(rootObject[1])).toEqual(expectedOrder);
+    });
   });
 
   describe('run', () => {
