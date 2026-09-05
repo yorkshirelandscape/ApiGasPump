@@ -15,6 +15,8 @@ import { OAuth2Auth } from '../api/auth/OAuth2Auth.js';
  *   config.headers is expected to already be normalized (legacy
  *   headerName-only connections synthesized into a headers array) by
  *   the time it reaches here - see connectionStore.js's load path.
+ *   config.oauth2 never carries a clientSecret - OAuth2Auth reads/
+ *   writes that itself via propertyStore (see its own JSDoc for why).
  * @param {{user: GoogleAppsScript.Properties.Properties, script: GoogleAppsScript.Properties.Properties}} stores
  *   Must come from the consuming project's own PropertiesService calls -
  *   see propertyStore.js for why buildAuth can't obtain these itself.

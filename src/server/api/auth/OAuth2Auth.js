@@ -17,20 +17,28 @@ class OAuth2Auth {
    *   used as the OAuth2 service name and to key token storage.
    * @param {{
    *   clientId: string,
-   *   clientSecret: string,
    *   authEndpoint: string,
    *   tokenEndpoint: string,
    *   grantType: string,
    *   scopes?: string|string[],
    *   propertyStore?: 'user'|'script',
    *   stores: {user: GoogleAppsScript.Properties.Properties, script: GoogleAppsScript.Properties.Properties},
-   * }} auth propertyStore defaults to 'user' - each person's OAuth
-   *   consent grant is theirs alone, so their token should be isolated
-   *   from other editors of a shared script by default. Pass 'script'
-   *   only if a single shared identity making all the calls is
-   *   actually what's wanted. stores must be supplied by the caller
-   *   (ultimately the consuming project's own PropertiesService) - see
-   *   propertyStore.js for why this can't be resolved internally.
+   * }} auth clientSecret is deliberately not accepted here - unlike
+   *   clientId (an identifier, not a credential), it's a real secret
+   *   and stays out of this object entirely; call setClientSecret()
+   *   once known, same as HeaderAuth keeps header values out of its own
+   *   constructor. propertyStore defaults to 'user' - each person's
+   *   OAuth consent grant is theirs alone, so their token should be
+   *   isolated from other editors of a shared script by default. Pass
+   *   'script' only if a single shared identity making all the calls is
+   *   actually what's wanted. Also governs where setClientSecret()
+   *   writes - a shared script-wide app registration and a per-editor
+   *   one both make sense depending on how the connection is set up, so
+   *   the client secret follows the same choice as the token rather
+   *   than always living in one or the other. stores must be supplied
+   *   by the caller (ultimately the consuming project's own
+   *   PropertiesService) - see propertyStore.js for why this can't be
+   *   resolved internally.
    */
   constructor(id, auth) {
     this.id = id;
@@ -41,13 +49,49 @@ class OAuth2Auth {
       .setAuthorizationBaseUrl(auth.authEndpoint)
       .setTokenUrl(auth.tokenEndpoint)
       .setClientId(auth.clientId)
-      .setClientSecret(auth.clientSecret)
+      .setClientSecret(this.getClientSecret())
       .setCallbackFunction('authCallback')
       .setScope(auth.scopes)
       .setGrantType(auth.grantType)
       .setPropertyStore(resolvePropertyStore(this.propertyStore, this.stores));
 
     OAuth2Auth.#registry.set(id, this);
+  }
+
+  #properties() {
+    return resolvePropertyStore(this.propertyStore, this.stores);
+  }
+
+  #propertyKey() {
+    return `OAuth2Auth.${this.id}.clientSecret`;
+  }
+
+  /**
+   * Stores the client secret for this connection's OAuth app
+   * registration - kept apart from the rest of the connection config
+   * (see this class's constructor doc) so a connection's propertyStore
+   * choice actually governs it, the same as HeaderAuth's header values.
+   * @param {string} value
+   */
+  setClientSecret(value) {
+    this.#properties().setProperty(this.#propertyKey(), value);
+  }
+
+  /**
+   * @returns {?string} The currently stored client secret, or null if unset.
+   */
+  getClientSecret() {
+    return this.#properties().getProperty(this.#propertyKey());
+  }
+
+  /**
+   * Clears the stored client secret - only for a whole-connection
+   * deletion (see connectionStore.js's deleteConnection); logging out
+   * (reset()) should never touch it, since it's the app's own
+   * credential, not part of any one person's consent grant.
+   */
+  deleteClientSecret() {
+    this.#properties().deleteProperty(this.#propertyKey());
   }
 
   getHeaders() {

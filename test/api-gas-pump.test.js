@@ -149,7 +149,6 @@ describe('createApiGasPump', () => {
       authType: 'oauth2',
       oauth2: {
         clientId: 'id',
-        clientSecret: 'secret',
         authEndpoint: 'https://example.com/authorize',
         tokenEndpoint: 'https://example.com/token',
       },

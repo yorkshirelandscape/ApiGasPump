@@ -71,7 +71,7 @@ function createOAuth2Stub({ hasAccess = true, accessToken = 'fake-token', token 
       setAuthorizationBaseUrl: () => service,
       setTokenUrl: () => service,
       setClientId: () => service,
-      setClientSecret: () => service,
+      setClientSecret: jest.fn(() => service),
       setCallbackFunction: () => service,
       setScope: () => service,
       setGrantType: jest.fn(() => service),

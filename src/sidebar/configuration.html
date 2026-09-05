@@ -477,8 +477,8 @@
               >Client ID <span class="required-marker">*</span><input id="conn-oauth2ClientId" type="text"
             /></label>
             <label
-              >Client secret <span class="required-marker">*</span
-              ><input id="conn-oauth2ClientSecret" type="password"
+              >Client secret
+              <input id="conn-oauth2ClientSecret" type="password" placeholder="blank = keep current"
             /></label>
             <label
               >Authorization endpoint
@@ -1019,7 +1019,12 @@
         (connection.headers || []).forEach(addHeaderRow);
         if (connection.oauth2) {
           byId('conn-oauth2ClientId').value = connection.oauth2.clientId || '';
-          byId('conn-oauth2ClientSecret').value = connection.oauth2.clientSecret || '';
+          // Never populated from connection.oauth2 - the client secret
+          // isn't part of what listConnections() sends down (see
+          // connections.js's saveConnection/withInlinedSecrets), so
+          // blank here always means "keep current", the same as an
+          // untouched header-row-value input.
+          byId('conn-oauth2ClientSecret').value = '';
           byId('conn-oauth2AuthEndpoint').value = connection.oauth2.authEndpoint || '';
           byId('conn-oauth2TokenEndpoint').value = connection.oauth2.tokenEndpoint || '';
           byId('conn-oauth2Scopes').value = (connection.oauth2.scopes || []).join(' ');
@@ -1045,6 +1050,7 @@
         }
 
         var headerRows = [];
+        var oauth2ClientSecret = '';
         if (authType === 'header') {
           config.propertyStore = byId('conn-propertyStore').value;
           headerRows = Array.prototype.slice
@@ -1061,9 +1067,14 @@
           });
         } else if (authType === 'oauth2') {
           config.propertyStore = byId('conn-propertyStore').value;
+          // clientSecret is deliberately left out of config.oauth2 - it
+          // never travels with the rest of the connection (see
+          // connections.js's saveConnection); a typed value is applied
+          // separately below, once saveConnection has returned a real
+          // connection id, the same as a header's value already is.
+          oauth2ClientSecret = byId('conn-oauth2ClientSecret').value.trim();
           config.oauth2 = {
             clientId: byId('conn-oauth2ClientId').value.trim(),
-            clientSecret: byId('conn-oauth2ClientSecret').value.trim(),
             authEndpoint: byId('conn-oauth2AuthEndpoint').value.trim(),
             tokenEndpoint: byId('conn-oauth2TokenEndpoint').value.trim(),
             scopes: byId('conn-oauth2Scopes').value.trim() ? byId('conn-oauth2Scopes').value.trim().split(/\s+/) : [],
@@ -1075,13 +1086,35 @@
           .withSuccessHandler(function (saved) {
             // headerRows and saved.headers are positionally aligned -
             // saveConnection() preserves array order, only filling in
-            // an id for rows that arrived without one.
+            // an id for rows that arrived without one. Each pending
+            // entry knows how to apply its own secret, so one dispatch
+            // loop below can drive both header values and an oauth2
+            // client secret alike.
             var pending = [];
             headerRows.forEach(function (row, index) {
               if (row.value && saved.headers[index]) {
-                pending.push({ headerId: saved.headers[index].id, name: row.name, value: row.value });
+                pending.push({
+                  label: row.name,
+                  run: function (onSuccess, onFailure) {
+                    google.script.run
+                      .withSuccessHandler(onSuccess)
+                      .withFailureHandler(onFailure)
+                      .setConnectionSecret(saved.id, saved.headers[index].id, row.value);
+                  },
+                });
               }
             });
+            if (oauth2ClientSecret) {
+              pending.push({
+                label: 'Client secret',
+                run: function (onSuccess, onFailure) {
+                  google.script.run
+                    .withSuccessHandler(onSuccess)
+                    .withFailureHandler(onFailure)
+                    .setConnectionOAuth2Secret(saved.id, oauth2ClientSecret);
+                },
+              });
+            }
             if (pending.length === 0) {
               cancelConnectionForm();
               refreshConnections();
@@ -1090,8 +1123,8 @@
             var remaining = pending.length;
             var failures = [];
             pending.forEach(function (secret) {
-              google.script.run
-                .withSuccessHandler(function () {
+              secret.run(
+                function () {
                   remaining--;
                   if (remaining === 0) {
                     if (failures.length > 0) {
@@ -1102,17 +1135,17 @@
                     }
                     refreshConnections();
                   }
-                })
-                .withFailureHandler(function (error) {
-                  failures.push(secret.name + ': ' + (error.message || error));
+                },
+                function (error) {
+                  failures.push(secret.label + ': ' + (error.message || error));
                   remaining--;
                   if (remaining === 0) {
                     byId('conn-formError').textContent =
                       'Connection saved, but setting some secrets failed: ' + failures.join('; ');
                     refreshConnections();
                   }
-                })
-                .setConnectionSecret(saved.id, secret.headerId, secret.value);
+                }
+              );
             });
           })
           .withFailureHandler(function (error) {

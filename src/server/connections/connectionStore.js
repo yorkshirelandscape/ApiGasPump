@@ -1,4 +1,5 @@
 import { HeaderAuth } from '../api/auth/HeaderAuth.js';
+import { OAuth2Auth } from '../api/auth/OAuth2Auth.js';
 
 const STORAGE_KEY = 'ApiGasPump.connections';
 
@@ -68,9 +69,10 @@ function saveConnection(config, stores) {
 
 /**
  * Deletes a connection config. If it was a header-auth connection, also
- * clears its stored secret via HeaderAuth's own reset() - otherwise the
- * secret would be orphaned in the property store with no config left
- * pointing at it.
+ * clears its stored secrets via HeaderAuth's own reset(); if oauth2,
+ * clears both its stored client secret and its OAuth token/service
+ * state - otherwise either would be orphaned in the property store with
+ * no config left pointing at it.
  * @param {string} id
  * @param {{user: GoogleAppsScript.Properties.Properties, script: GoogleAppsScript.Properties.Properties}} stores
  */
@@ -84,6 +86,11 @@ function deleteConnection(id, stores) {
 
   if (target && target.authType === 'header') {
     new HeaderAuth(id, { headers: target.headers, propertyStore: target.propertyStore, stores }).reset();
+  }
+  if (target && target.authType === 'oauth2') {
+    const auth = new OAuth2Auth(id, { ...target.oauth2, propertyStore: target.propertyStore, stores });
+    auth.reset();
+    auth.deleteClientSecret();
   }
 }
 

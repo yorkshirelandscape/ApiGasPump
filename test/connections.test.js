@@ -11,9 +11,11 @@ import {
   importConnection,
   listConnections,
   saveConnection,
+  setConnectionOAuth2Secret,
   setConnectionSecret,
   toggleConnectionAuth,
 } from '../src/server/connections.js';
+import { buildAuth } from '../src/server/connections/buildAuth.js';
 import { installGasStubs, makeStores } from './gas-stubs.js';
 
 describe('connections server functions', () => {
@@ -33,7 +35,6 @@ describe('connections server functions', () => {
         authType: 'oauth2',
         oauth2: {
           clientId: 'id',
-          clientSecret: 'secret',
           authEndpoint: 'https://example.com/authorize',
           tokenEndpoint: 'https://example.com/token',
         },
@@ -81,15 +82,14 @@ describe('connections server functions', () => {
       });
     });
 
-    it('round-trips an oauth2 connection, including clientSecret', () => {
-      saveConnection(
+    it('round-trips an oauth2 connection, including its client secret, without ever putting the secret in the saved config itself', () => {
+      const saved = saveConnection(
         {
           id: 'oauth-conn',
           name: 'OAuth conn',
           authType: 'oauth2',
           oauth2: {
             clientId: 'id',
-            clientSecret: 'shh',
             authEndpoint: 'https://example.com/authorize',
             tokenEndpoint: 'https://example.com/token',
             scopes: ['openid'],
@@ -97,18 +97,45 @@ describe('connections server functions', () => {
         },
         stores
       );
+      setConnectionOAuth2Secret('oauth-conn', 'shh', stores);
 
       const blob = exportConnection('oauth-conn', 'a passphrase', stores);
       deleteConnection('oauth-conn', stores);
       const imported = importConnection(blob, 'a passphrase', stores);
 
+      // The secret round-tripped through the encrypted blob and is
+      // usable again after import...
+      expect(buildAuth(imported, stores).getClientSecret()).toBe('shh');
+      // ...but never as part of the connection's own config, imported
+      // or otherwise - see connections.js's saveConnection.
       expect(imported.oauth2).toEqual({
         clientId: 'id',
-        clientSecret: 'shh',
         authEndpoint: 'https://example.com/authorize',
         tokenEndpoint: 'https://example.com/token',
         scopes: ['openid'],
       });
+      expect(saved.oauth2.clientSecret).toBeUndefined();
+    });
+
+    it('setConnectionOAuth2Secret is never persisted as part of the connection config, even if passed to saveConnection directly', () => {
+      const saved = saveConnection(
+        {
+          id: 'oauth-sneaky',
+          name: 'OAuth conn',
+          authType: 'oauth2',
+          oauth2: {
+            clientId: 'id',
+            clientSecret: 'should-not-be-saved',
+            authEndpoint: 'https://example.com/authorize',
+            tokenEndpoint: 'https://example.com/token',
+          },
+        },
+        stores
+      );
+
+      expect(saved.oauth2.clientSecret).toBeUndefined();
+      expect(listConnections(stores).find((c) => c.id === 'oauth-sneaky').oauth2.clientSecret).toBeUndefined();
+      expect(buildAuth(saved, stores).getClientSecret()).toBeNull();
     });
 
     it('round-trips a no-auth connection', () => {
@@ -202,6 +229,32 @@ describe('connections server functions', () => {
     );
   });
 
+  it("setConnectionOAuth2Secret sets one oauth2 connection's client secret directly", () => {
+    const saved = saveConnection(
+      {
+        id: 'oauth-direct',
+        name: 'OAuth conn',
+        authType: 'oauth2',
+        oauth2: {
+          clientId: 'id',
+          authEndpoint: 'https://example.com/authorize',
+          tokenEndpoint: 'https://example.com/token',
+        },
+      },
+      stores
+    );
+
+    setConnectionOAuth2Secret('oauth-direct', 'set-directly', stores);
+
+    expect(buildAuth(saved, stores).getClientSecret()).toBe('set-directly');
+  });
+
+  it('setConnectionOAuth2Secret throws for a non-oauth2 connection', () => {
+    saveConnection({ id: 'none-conn', name: 'None', authType: 'none' }, stores);
+
+    expect(() => setConnectionOAuth2Secret('none-conn', 'value', stores)).toThrow(/not an OAuth2 connection/);
+  });
+
   it('saveConnection rejects duplicate header names on the same connection', () => {
     expect(() =>
       saveConnection(
@@ -240,7 +293,6 @@ describe('connections server functions', () => {
         authType: 'oauth2',
         oauth2: {
           clientId: 'id',
-          clientSecret: 'secret',
           authEndpoint: 'https://example.com/authorize',
           tokenEndpoint: 'https://example.com/token',
         },
@@ -270,7 +322,6 @@ describe('connections server functions', () => {
         authType: 'oauth2',
         oauth2: {
           clientId: 'id',
-          clientSecret: 'secret',
           authEndpoint: 'https://example.com/authorize',
           tokenEndpoint: 'https://example.com/token',
         },

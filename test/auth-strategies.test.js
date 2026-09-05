@@ -19,7 +19,6 @@ describe('OAuth2Auth', () => {
   const auth = () =>
     new OAuth2Auth('oauth2-test', {
       clientId: 'id',
-      clientSecret: 'secret',
       authEndpoint: 'https://example.com/authorize',
       tokenEndpoint: 'https://example.com/token',
       grantType: 'authorization_code',
@@ -118,7 +117,6 @@ describe('OAuth2Auth', () => {
   it('uses ScriptProperties when propertyStore is explicitly set to "script"', () => {
     const instance = new OAuth2Auth('oauth2-script-store-test', {
       clientId: 'id',
-      clientSecret: 'secret',
       authEndpoint: 'https://example.com/authorize',
       tokenEndpoint: 'https://example.com/token',
       grantType: 'authorization_code',
@@ -127,6 +125,61 @@ describe('OAuth2Auth', () => {
     });
 
     expect(instance.service.setPropertyStore).toHaveBeenCalledWith(stores.script);
+  });
+
+  it("setClientSecret/getClientSecret round-trip the client secret, apart from the rest of the connection's config", () => {
+    const instance = auth();
+
+    instance.setClientSecret('shh');
+
+    expect(instance.getClientSecret()).toBe('shh');
+    expect(stores.user.getProperty('OAuth2Auth.oauth2-test.clientSecret')).toBe('shh');
+  });
+
+  it('getClientSecret returns null when nothing has been set', () => {
+    expect(auth().getClientSecret()).toBeNull();
+  });
+
+  it('isolates the client secret in UserProperties/ScriptProperties the same way as the token', () => {
+    const scriptScoped = new OAuth2Auth('oauth2-script-secret-test', {
+      clientId: 'id',
+      authEndpoint: 'https://example.com/authorize',
+      tokenEndpoint: 'https://example.com/token',
+      grantType: 'authorization_code',
+      propertyStore: 'script',
+      stores,
+    });
+
+    scriptScoped.setClientSecret('shared-secret');
+
+    expect(stores.script.getProperty('OAuth2Auth.oauth2-script-secret-test.clientSecret')).toBe('shared-secret');
+    expect(stores.user.getProperty('OAuth2Auth.oauth2-script-secret-test.clientSecret')).toBeNull();
+  });
+
+  it('a previously-stored client secret is picked up automatically the next time an instance is built for the same connection', () => {
+    auth().setClientSecret('previously-set');
+
+    const instance = auth();
+
+    expect(instance.service.setClientSecret).toHaveBeenCalledWith('previously-set');
+  });
+
+  it('deleteClientSecret clears it, leaving getClientSecret null again', () => {
+    const instance = auth();
+    instance.setClientSecret('shh');
+
+    instance.deleteClientSecret();
+
+    expect(instance.getClientSecret()).toBeNull();
+  });
+
+  it("deleteClientSecret doesn't touch reset() - logging out never forgets the app's own credential", () => {
+    const instance = auth();
+    instance.setClientSecret('shh');
+
+    instance.reset();
+
+    expect(instance.getClientSecret()).toBe('shh');
   });
 });
 

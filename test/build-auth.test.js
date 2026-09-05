@@ -29,9 +29,10 @@ describe('buildAuth', () => {
       {
         id: 'c3',
         authType: 'oauth2',
+        // clientSecret is deliberately absent - buildAuth/OAuth2Auth
+        // never take it from config.oauth2 (see OAuth2Auth's own JSDoc).
         oauth2: {
           clientId: 'id',
-          clientSecret: 'secret',
           authEndpoint: 'https://example.com/authorize',
           tokenEndpoint: 'https://example.com/token',
           scopes: ['openid'],
@@ -72,7 +73,6 @@ describe('buildAuth', () => {
         propertyStore: 'script',
         oauth2: {
           clientId: 'id',
-          clientSecret: 'secret',
           authEndpoint: 'https://example.com/authorize',
           tokenEndpoint: 'https://example.com/token',
         },

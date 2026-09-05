@@ -10,10 +10,10 @@ import { parseExportBlob, wrapExport } from './exportFormat.js';
 
 /**
  * Builds a full, secrets-inlined snapshot of a connection - the config
- * as stored, plus (for header-auth) each header's current value. For
- * oauth2, clientSecret already lives directly in the stored config
- * (see connectionStore.js), so it rides along with no extra work here.
- * Deliberately never touches the OAuth2 *token* itself - that's a
+ * as stored, plus each header's current value (header-auth) or the
+ * current client secret (oauth2), both of which live apart from the
+ * rest of the config (see HeaderAuth/OAuth2Auth's own doc comments for
+ * why). Deliberately never touches the OAuth2 *token* itself - that's a
  * personal consent grant, not a shared app credential, and stays out
  * of every export (see exportConnection's own doc comment for why).
  * @param {object} connection A connection config (from findConnection,
@@ -22,14 +22,18 @@ import { parseExportBlob, wrapExport } from './exportFormat.js';
  * @returns {object}
  */
 function withInlinedSecrets(connection, stores) {
-  if (connection.authType !== 'header') {
-    return connection;
+  if (connection.authType === 'header') {
+    const auth = buildAuth(connection, stores);
+    return {
+      ...connection,
+      headers: connection.headers.map((header) => ({ ...header, value: auth.getValue(header.id) })),
+    };
   }
-  const auth = buildAuth(connection, stores);
-  return {
-    ...connection,
-    headers: connection.headers.map((header) => ({ ...header, value: auth.getValue(header.id) })),
-  };
+  if (connection.authType === 'oauth2') {
+    const auth = buildAuth(connection, stores);
+    return { ...connection, oauth2: { ...connection.oauth2, clientSecret: auth.getClientSecret() } };
+  }
+  return connection;
 }
 
 // Assigns a stable id to any header lacking one (new rows added in the
@@ -52,13 +56,23 @@ function normalizeHeaders(headers) {
 }
 
 /**
- * @param {object} config A connection config.
+ * @param {object} config A connection config. A clientSecret inlined in
+ *   config.oauth2 is always dropped before this gets persisted - never
+ *   sent here in the first place by the sidebar (see configuration.html's
+ *   saveConnectionClicked), but stripped defensively regardless of
+ *   caller, the same way normalizeHeaders below drops any header value
+ *   a caller might have included. Use setConnectionOAuth2Secret() to
+ *   actually set it, once this call has returned a real connection id.
  * @param {{user: GoogleAppsScript.Properties.Properties, script: GoogleAppsScript.Properties.Properties}} stores
  * @returns {object} The saved config, with its id (existing or freshly
  *   generated) and, for header-auth connections, each header's id
  *   (existing or freshly generated - see normalizeHeaders).
  */
 function saveConnection(config, stores) {
+  if (config.authType === 'oauth2' && config.oauth2) {
+    const { clientSecret, ...oauth2Meta } = config.oauth2;
+    return saveConnectionConfig({ ...config, oauth2: oauth2Meta }, stores);
+  }
   if (config.authType !== 'header') {
     return saveConnectionConfig(config, stores);
   }
@@ -162,6 +176,23 @@ function setConnectionSecret(id, headerId, value, stores) {
 }
 
 /**
+ * Sets an oauth2 connection's client secret directly - the OAuth2Auth
+ * equivalent of setConnectionSecret above, kept separate for the same
+ * reason: the plain secret value never has to pass through - or get
+ * persisted as part of - the connection config blob.
+ * @param {string} id
+ * @param {string} value
+ * @param {{user: GoogleAppsScript.Properties.Properties, script: GoogleAppsScript.Properties.Properties}} stores
+ */
+function setConnectionOAuth2Secret(id, value, stores) {
+  const connection = findConnection(id, stores);
+  if (connection.authType !== 'oauth2') {
+    throw new Error(`Connection "${id}" is not an OAuth2 connection.`);
+  }
+  buildAuth(connection, stores).setClientSecret(value);
+}
+
+/**
  * Looks up a connection's id by its (user-editable, not-necessarily-
  * unique) name - for code that needs to reference a connection (e.g. a
  * future query definition) without hardcoding its opaque id.
@@ -247,9 +278,9 @@ function getOAuth2CallbackUri(scriptId) {
 
 /**
  * Exports a connection as a complete, immediately-usable snapshot -
- * config plus every real secret it currently holds (header values;
- * for OAuth2, clientSecret is already part of the stored config) - as
- * one passphrase-protected blob, for handing to a teammate (backup,
+ * config plus every real secret it currently holds (header values, or
+ * an OAuth2 client secret - see withInlinedSecrets) - as one
+ * passphrase-protected blob, for handing to a teammate (backup,
  * clone, migration) rather than a sanitized/debugging copy. The id is
  * preserved as-is (see importConnection's doc comment for why).
  * Deliberately excludes the OAuth2 *token* itself - that's a personal
@@ -283,13 +314,20 @@ function exportConnection(id, passphrase, stores) {
  */
 function applyConnectionSnapshot(connection, stores) {
   const isHeader = connection.authType === 'header';
+  const isOAuth2 = connection.authType === 'oauth2';
   const configToSave = isHeader
     ? { ...connection, headers: connection.headers.map(({ id: headerId, name }) => ({ id: headerId, name })) }
     : connection;
+  // saveConnection() already strips oauth2.clientSecret defensively
+  // (see its own doc comment), so configToSave doesn't need its own
+  // oauth2 branch the way the header case above does.
   const saved = saveConnection(configToSave, stores);
   if (isHeader) {
     const auth = buildAuth(saved, stores);
     connection.headers.forEach((header) => auth.setValue(header.id, header.value));
+  }
+  if (isOAuth2) {
+    buildAuth(saved, stores).setClientSecret(connection.oauth2.clientSecret);
   }
   return saved;
 }
@@ -320,6 +358,7 @@ export {
   importConnection,
   listConnections,
   saveConnection,
+  setConnectionOAuth2Secret,
   setConnectionSecret,
   toggleConnectionAuth,
   withInlinedSecrets,

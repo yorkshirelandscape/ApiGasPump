@@ -1,6 +1,13 @@
 import { HeaderAuth } from '../src/server/api/auth/HeaderAuth.js';
 import { exportConfiguration, importConfiguration } from '../src/server/configExport.js';
-import { exportConnection, listConnections, saveConnection, setConnectionSecret } from '../src/server/connections.js';
+import {
+  exportConnection,
+  listConnections,
+  saveConnection,
+  setConnectionOAuth2Secret,
+  setConnectionSecret,
+} from '../src/server/connections.js';
+import { buildAuth } from '../src/server/connections/buildAuth.js';
 import { listQueries, saveQuery } from '../src/server/queries.js';
 import { installGasStubs, makeStores } from './gas-stubs.js';
 
@@ -22,10 +29,11 @@ describe('configExport', () => {
         id: 'oauth-conn',
         name: 'OAuth conn',
         authType: 'oauth2',
-        oauth2: { clientId: 'id', clientSecret: 'shh', authEndpoint: 'https://a', tokenEndpoint: 'https://b' },
+        oauth2: { clientId: 'id', authEndpoint: 'https://a', tokenEndpoint: 'https://b' },
       },
       stores
     );
+    setConnectionOAuth2Secret('oauth-conn', 'shh', stores);
     saveQuery(
       { id: 'q1', name: 'Query 1', connectionId: 'header-conn', endpoint: 'https://example.com', destination: 'D1' },
       stores
@@ -48,7 +56,9 @@ describe('configExport', () => {
         headerConn.headers[0].id
       )
     ).toBe('top-secret');
-    expect(importedConnections.find((c) => c.id === 'oauth-conn').oauth2.clientSecret).toBe('shh');
+    const importedOAuthConn = importedConnections.find((c) => c.id === 'oauth-conn');
+    expect(importedOAuthConn.oauth2.clientSecret).toBeUndefined();
+    expect(buildAuth(importedOAuthConn, freshStores).getClientSecret()).toBe('shh');
 
     const importedQueries = listQueries(freshStores);
     expect(importedQueries.find((q) => q.id === 'q1').connectionId).toBe('header-conn');

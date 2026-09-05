@@ -9,6 +9,7 @@ import {
   importConnection,
   listConnections,
   saveConnection,
+  setConnectionOAuth2Secret,
   setConnectionSecret,
 } from './connections.js';
 import { depositWrapperCode } from './depositWrapperCode.js';
@@ -68,6 +69,7 @@ function createApiGasPump(scriptProperties, userProperties, scriptId) {
     exportConnection: (id, passphrase) => exportConnection(id, passphrase, stores),
     importConnection: (blob, passphrase) => importConnection(blob, passphrase, stores),
     setConnectionSecret: (id, headerId, value) => setConnectionSecret(id, headerId, value, stores),
+    setConnectionOAuth2Secret: (id, value) => setConnectionOAuth2Secret(id, value, stores),
     getConnectionIdByName: (name) => getConnectionIdByName(name, stores),
     getOAuth2CallbackUri: () => getOAuth2CallbackUri(scriptId),
     exportConfiguration: (passphrase) => exportConfiguration(passphrase, stores),

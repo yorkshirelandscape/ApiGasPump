@@ -1,4 +1,5 @@
 import { HeaderAuth } from '../src/server/api/auth/HeaderAuth.js';
+import { OAuth2Auth } from '../src/server/api/auth/OAuth2Auth.js';
 import { deleteConnection, listConnections, saveConnection } from '../src/server/connections/connectionStore.js';
 import { installGasStubs, makeStores } from './gas-stubs.js';
 
@@ -112,6 +113,40 @@ describe('connectionStore', () => {
     deleteConnection('conn-legacy', stores);
 
     expect(stores.script.getProperty('HeaderAuth.conn-legacy.value')).toBeNull();
+  });
+
+  it("deleteConnection clears an oauth2 connection's stored client secret and resets its token", () => {
+    const oauth2 = {
+      clientId: 'id',
+      authEndpoint: 'https://example.com/authorize',
+      tokenEndpoint: 'https://example.com/token',
+    };
+    saveConnection({ id: 'conn-oauth', name: 'OAuth conn', authType: 'oauth2', oauth2 }, stores);
+    const auth = new OAuth2Auth('conn-oauth', { ...oauth2, stores });
+    auth.setClientSecret('shh');
+    expect(auth.getClientSecret()).toBe('shh');
+
+    deleteConnection('conn-oauth', stores);
+
+    expect(auth.getClientSecret()).toBeNull();
+  });
+
+  it('deleteConnection clears a user-store oauth2 client secret from the user store, not the script store', () => {
+    const oauth2 = {
+      clientId: 'id',
+      authEndpoint: 'https://example.com/authorize',
+      tokenEndpoint: 'https://example.com/token',
+    };
+    saveConnection(
+      { id: 'conn-oauth-user', name: 'OAuth conn', authType: 'oauth2', oauth2, propertyStore: 'user' },
+      stores
+    );
+    new OAuth2Auth('conn-oauth-user', { ...oauth2, propertyStore: 'user', stores }).setClientSecret('shh');
+    expect(stores.user.getProperty('OAuth2Auth.conn-oauth-user.clientSecret')).toBe('shh');
+
+    deleteConnection('conn-oauth-user', stores);
+
+    expect(stores.user.getProperty('OAuth2Auth.conn-oauth-user.clientSecret')).toBeNull();
   });
 
   it('listConnections migrates a legacy headerName-only connection into a headers array on read', () => {
