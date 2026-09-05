@@ -221,6 +221,43 @@ describe('ImportJsonClient', () => {
       expect(rootObject).toEqual([{ 'players.1.name': 'A' }, { 'players.1.name': 'B', 'players.1.title': 'Captain' }]);
     });
 
+    it("lets an array element's field claim the bare parent.# slot when its key matches the array's own field name, qualifying only its siblings", () => {
+      stubs = installGasStubs({
+        urlFetchResponses: [
+          {
+            text: JSON.stringify([
+              {
+                id: 1,
+                link: [
+                  { link: 'Warhorn', url: 'https://warhorn.example/1' },
+                  { link: 'Discord', url: 'https://discord.example/2' },
+                ],
+              },
+            ]),
+          },
+        ],
+      });
+      importJson = stubs.ImportJSON;
+      const client = new ImportJsonClient({
+        id: 'test',
+        baseEndpoint: 'https://example.com/graphql',
+        auth: fakeAuth(),
+      });
+
+      client.request();
+
+      const [rootObject] = importJson.parseJSONObject.mock.calls[0];
+      expect(rootObject).toEqual([
+        {
+          id: 1,
+          'link.1': 'Warhorn',
+          'link.1.url': 'https://warhorn.example/1',
+          'link.2': 'Discord',
+          'link.2.url': 'https://discord.example/2',
+        },
+      ]);
+    });
+
     it('composes prefixes through a nested array inside a pivoted array element', () => {
       stubs = installGasStubs({
         urlFetchResponses: [{ text: JSON.stringify([{ players: [{ name: 'A', tags: ['x', 'y'] }] }]) }],

@@ -287,6 +287,22 @@ class ImportJsonClient {
    *     every player's name column stays "players.#.name", not just
    *     that one player's.
    *
+   *  3. Primary field: an array element's field whose own key is
+   *     exactly its family's name (the array field's own key, once
+   *     collisions strip out the "#" index - see #family) claims the
+   *     bare "family.#" slot outright, no matter how many sibling
+   *     properties the element has - e.g. a GraphQL query that aliases
+   *     both the array and its display field to "link" (`link: links {
+   *     link: text, url }`) yields "link.1"/"link.1.url" rather than
+   *     "link.1.link"/"link.1.url". This is a deliberate, opt-in
+   *     naming choice made by whoever aliased the field that way, not
+   *     a guess (no pluralizing "links" to "link" happens here) - so it
+   *     only ever fires when the query itself set it up. Only one field
+   *     per element can win it (an object can't have two identically-
+   *     keyed properties); every other property on that element still
+   *     goes through steps 1-2 normally, qualified against the same
+   *     family.
+   *
    * A final check still throws if two different fields somehow still
    * land on the same computed key, rather than silently letting one
    * clobber the other - should be unreachable for any normal schema,
@@ -475,8 +491,20 @@ class ImportJsonClient {
     const named = occurrences.filter((occ) => occ.bareLeaf !== null);
     const finalKeys = new Map();
 
-    const byBareLeaf = new Map();
+    // Primary field (step 3): pulled out ahead of the collision pass
+    // below, since it's decided per-occurrence from its own family, not
+    // from what else in the dataset happens to share its leaf name.
+    const remaining = [];
     for (const occ of named) {
+      if (occ.isArrayQualifier && occ.bareLeaf === ImportJsonClient.#family(occ.qualifier)) {
+        finalKeys.set(occ, occ.qualifier);
+      } else {
+        remaining.push(occ);
+      }
+    }
+
+    const byBareLeaf = new Map();
+    for (const occ of remaining) {
       if (!byBareLeaf.has(occ.bareLeaf)) {
         byBareLeaf.set(occ.bareLeaf, []);
       }
@@ -496,7 +524,7 @@ class ImportJsonClient {
       }
     }
 
-    for (const occ of named) {
+    for (const occ of remaining) {
       if (finalKeys.get(occ) === occ.bareLeaf) {
         continue; // stayed bare - nothing qualified, nothing to simplify
       }
